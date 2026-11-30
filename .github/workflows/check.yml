@@ -1,25 +1,39 @@
 name: Check
 
 on:
+  pull_request:
+    paths-ignore:
+      - 'example/**'
+      - 'CHANGELOG.md'
+      - 'CONTRIBUTING.md'
+      - 'README.md'
+  # setup-gradle only writes its cache on the default branch; the runs on main fill the cache the PRs read.
   push:
     branches: [main]
     paths-ignore:
       - 'example/**'
       - 'CHANGELOG.md'
-      - 'README.md'
-  pull_request:
-    paths-ignore:
-      - 'example/**'
-      - 'CHANGELOG.md'
+      - 'CONTRIBUTING.md'
       - 'README.md'
   workflow_call:
 
+# A new push to a PR cancels the run of the previous one.
+concurrency:
+  group: check-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Each test project runs in its own job, in parallel. On one runner they would share one Docker Compose project
+# (startDb/stopDb per profile), so they are kept on separate runners instead.
 jobs:
-  check:
+  tests:
+    name: tests (${{ matrix.project }})
     runs-on: ubuntu-latest
     permissions:
       contents: read
-
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [ r2dbc-basic, jdbc-basic, r2dbc-wal, jdbc-wal ]
     steps:
       - uses: actions/checkout@v7
 
@@ -32,50 +46,12 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      # ---- r2dbc-basic ----
-      - name: Check r2dbc-basic
-        id: check_r2dbc_basic
-        run: cd ./tests && ./gradlew :r2dbc-basic:check
+      - name: Check ${{ matrix.project }}
+        run: cd ./tests && ./gradlew :${{ matrix.project }}:check
 
-      - name: Upload r2dbc-basic test report
-        if: ${{ always() && steps.check_r2dbc_basic.outcome == 'failure' }}
+      - name: Upload test report
+        if: ${{ failure() }}
         uses: actions/upload-artifact@v7
         with:
-          name: r2dbc-basic-test-report
-          path: tests/r2dbc-basic/build/reports/tests/test
-
-      # ---- jdbc-basic ----
-      - name: Check jdbc-basic
-        id: check_jdbc_basic
-        run: cd ./tests && ./gradlew :jdbc-basic:check
-
-      - name: Upload jdbc-basic test report
-        if: ${{ always() && steps.check_jdbc_basic.outcome == 'failure' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: jdbc-basic-test-report
-          path: tests/jdbc-basic/build/reports/tests/test
-
-      # ---- r2dbc-wal ----
-      - name: Check r2dbc-wal
-        id: check_r2dbc_wal
-        run: cd ./tests && ./gradlew :r2dbc-wal:check
-
-      - name: Upload r2dbc-wal test report
-        if: ${{ always() && steps.check_r2dbc_wal.outcome == 'failure' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: r2dbc-wal-test-report
-          path: tests/r2dbc-wal/build/reports/tests/test
-
-      # ---- jdbc-wal ----
-      - name: Check jdbc-wal
-        id: check_jdbc_wal
-        run: cd ./tests && ./gradlew :jdbc-wal:check
-
-      - name: Upload jdbc-wal test report
-        if: ${{ always() && steps.check_jdbc_wal.outcome == 'failure' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: jdbc-wal-test-report
-          path: tests/jdbc-wal/build/reports/tests/test
+          name: test-report-${{ matrix.project }}
+          path: tests/${{ matrix.project }}/build/reports/tests/test
