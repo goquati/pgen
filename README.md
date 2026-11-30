@@ -1,5 +1,10 @@
 # pgen – PostgreSQL Schema → Kotlin Exposed/R2DBC Code Generator
 
+[![Check](https://github.com/goquati/pgen/actions/workflows/check.yml/badge.svg)](https://github.com/goquati/pgen/actions/workflows/check.yml)
+[![Gradle Plugin Portal](https://img.shields.io/gradle-plugin-portal/v/de.quati.pgen)](https://plugins.gradle.org/plugin/de.quati.pgen)
+[![Maven Central](https://img.shields.io/maven-central/v/de.quati.pgen/core)](https://central.sonatype.com/namespace/de.quati.pgen)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 Build type-safe Kotlin data access from your PostgreSQL schema with a single Gradle plugin.
 
 pgen connects to a PostgreSQL database, introspects the schema, writes a stable JSON specification, and generates Kotlin
