@@ -47,7 +47,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       - name: Check ${{ matrix.project }}
-        run: cd ./tests && ./gradlew :${{ matrix.project }}:check
+        # --build-cache: later runs take the compiled plugin, libraries and shared code from the cache (restored by
+        # setup-gradle) instead of compiling them again. Test results are never cached (see tests/build.gradle.kts).
+        run: cd ./tests && ./gradlew --build-cache :${{ matrix.project }}:check
 
       - name: Upload test report
         if: ${{ failure() }}

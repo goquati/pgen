@@ -18,6 +18,14 @@ tasks.test {
     maxParallelForks = 1
 }
 
+// The tests run against a database started via Docker, which Gradle does not see as an input. A cached result could
+// therefore hide a failure, so test results are never taken from the build cache.
+allprojects {
+    tasks.withType<Test>().configureEach {
+        outputs.doNotCacheIf("tests depend on a database outside of Gradle's inputs") { true }
+    }
+}
+
 subprojects {
     apply(plugin = "org.jetbrains.kotlin.jvm")
 
