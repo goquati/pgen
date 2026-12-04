@@ -64,8 +64,9 @@ internal fun Column.Type.getExposedColumnType(): CodeBlock = when (val type = c.
 
     is Column.Type.NonPrimitive.Enum ->
         codeBlock(
-            "%T(name=%S, sql=%s)",
+            "%T<%T>(name=%S, sql=%S)",
             Poet.Pgen.Driver.pgenEnumColumnType,
+            type.getTypeName(),
             type.ref.name,
             sqlType
         )
