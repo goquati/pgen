@@ -11,6 +11,7 @@ import de.quati.kotlin.util.poet.dsl.addFunction
 import de.quati.kotlin.util.poet.dsl.addProperty
 import de.quati.kotlin.util.poet.dsl.indent
 import de.quati.kotlin.util.poet.dsl.primaryConstructor
+import de.quati.pgen.plugin.intern.model.config.Config
 import de.quati.pgen.plugin.intern.model.spec.Statement
 import de.quati.kotlin.util.poet.makeDifferent
 
@@ -38,7 +39,7 @@ internal fun FileSpec.Builder.addStatements(statements: Collection<Statement>) {
                 Statement.Cardinality.ONE -> addModifiers(KModifier.SUSPEND)
                 Statement.Cardinality.MANY -> Unit
             }
-            receiver(Poet.Exposed.transaction)
+            receiver(Poet.Exposed.transaction())
             statement.variableTypes.entries.sortedBy { it.key }.forEach { (name, type) ->
                 addParameter(name.pretty, type.getTypeName())
             }
@@ -56,28 +57,46 @@ internal fun FileSpec.Builder.addStatements(statements: Collection<Statement>) {
                         add("%L to %L,", type.getExposedColumnType(), name.pretty)
                     }
                 }
-                addControlFlow("return %T", Poet.generateChannelFlow) {
-                    add("exec(stmt = %S, args = listOf(%L)) { %L ->\n", statement.sql, inputsPairs, rowSetName)
+                // JDBC: exec gives the ResultSet (1-based); R2DBC: exec maps each io.r2dbc.spi.Row (0-based) to a Flow.
+                fun addResult(firstIndex: Int, getValue: String) {
+                    add("%T(\n", resultTypeName)
                     indent {
-                        addControlFlow("while(%L.next())", rowSetName) {
-                            add("%T(\n", Poet.trySendBlocking)
+                        statement.columns.forEachIndexed { idx, column ->
+                            add(
+                                "%L = %L.%L(%L)%L.let { %L.valueFromDB(it) }%L,\n",
+                                column.name.pretty,
+                                rowSetName, getValue, idx + firstIndex,
+                                if (column.nullable) "?" else "!!",
+                                column.type.getExposedColumnType(),
+                                if (column.nullable) "" else "!!",
+                            )
+                        }
+                    }
+                    add(")\n")
+                }
+                // The closing brace of the flow builder comes with the cardinality below (`}.single()` for ONE).
+                when (c.connectionType) {
+                    Config.ConnectionType.JDBC -> {
+                        add("return %T {\n", Poet.generateChannelFlow)
+                        indent {
+                            add("exec(stmt = %S, args = listOf(%L)) { %L ->\n", statement.sql, inputsPairs, rowSetName)
                             indent {
-                                add("%T(\n", resultTypeName)
-                                indent {
-                                    statement.columns.forEachIndexed { idx, column ->
-                                        add(
-                                            "%L = %L.getObject(%L)%L.let { %L.valueFromDB(it) }%L,\n",
-                                            column.name.pretty,
-                                            rowSetName, idx + 1,
-                                            if (column.nullable) "?" else "!!",
-                                            column.type.getExposedColumnType(),
-                                            if (column.nullable) "" else "!!",
-                                        )
-                                    }
+                                addControlFlow("while(%L.next())", rowSetName) {
+                                    add("%T(\n", Poet.trySendBlocking)
+                                    indent { addResult(firstIndex = 1, getValue = "getObject") }
+                                    add(")\n")
                                 }
-                                add(")\n")
                             }
-                            add(")\n")
+                            add("}\n")
+                        }
+                    }
+
+                    Config.ConnectionType.R2DBC -> {
+                        add("return %T {\n", Poet.generateFlow)
+                        indent {
+                            add("exec(stmt = %S, args = listOf(%L)) { %L ->\n", statement.sql, inputsPairs, rowSetName)
+                            indent { addResult(firstIndex = 0, getValue = "get") }
+                            add("}?.let { %T(it.%T()) }\n", Poet.flowEmitAll, Poet.flowFilterNotNull)
                         }
                     }
                 }
