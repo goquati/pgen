@@ -3,7 +3,10 @@ package foo
 import de.quati.kotlin.util.getOrThrow
 import de.quati.pgen.r2dbc.util.suspendTransaction
 import de.quati.pgen.tests.r2dbc.basic.generated.db.foo.countProductsByMinPrice
+import de.quati.pgen.tests.r2dbc.basic.generated.db.foo.findProductStatuses
 import de.quati.pgen.tests.r2dbc.basic.generated.db.foo.findProductsByMinPrice
+import de.quati.pgen.tests.r2dbc.basic.generated.db.foo.public.OrderStatus
+import de.quati.pgen.tests.r2dbc.basic.generated.db.foo.public.ProductType
 import de.quati.pgen.tests.r2dbc.basic.generated.db.foo.public.Products
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.flow.toList
@@ -55,5 +58,24 @@ class StatementsTest {
         }
         countProducts(minPriceCents = 150) shouldBe 2L
         countProducts(minPriceCents = 500) shouldBe 0L
+    }
+
+    @Test
+    fun `statement with enum columns in the result`(): Unit = runBlocking {
+        createProductFixture { builder ->
+            builder[Products.priceCents] = 100
+            builder[Products.type] = ProductType.B
+        }.getOrThrow()
+        createProductFixture { builder ->
+            builder[Products.priceCents] = 200
+            builder[Products.type] = ProductType.C
+            builder[Products.status] = OrderStatus.PAID
+        }.getOrThrow()
+
+        val rows = db.suspendTransaction(readOnly = true) { findProductStatuses().toList() }
+        rows.map { Triple(it.priceCents, it.type, it.status) } shouldBe listOf(
+            Triple(100, ProductType.B, OrderStatus.PENDING),
+            Triple(200, ProductType.C, OrderStatus.PAID),
+        )
     }
 }

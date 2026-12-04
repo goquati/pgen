@@ -5,7 +5,7 @@ import org.jetbrains.exposed.v1.core.Column
 import org.jetbrains.exposed.v1.core.CustomEnumerationColumnType
 import org.jetbrains.exposed.v1.core.Table
 
-public inline fun <reified T> Table.pgenEnumColumnType(
+public inline fun <reified T> pgenEnumColumnType(
     name: String,
     sql: String,
 ): CustomEnumerationColumnType<T> where T : PgenEnum, T : Enum<T> = CustomEnumerationColumnType(

@@ -1339,6 +1339,36 @@
           "sql": "SELECT count(*) AS product_count\nFROM products AS p\nWHERE p.price_cents >= ?;"
         },
         {
+          "name": "findProductStatuses",
+          "cardinality": "MANY",
+          "variables": [],
+          "variableTypes": {},
+          "columns": [
+            {
+              "name": "price_cents",
+              "type": "int4",
+              "nullable": true
+            },
+            {
+              "name": "type",
+              "type": {
+                "kind": "enum",
+                "ref": "public.product_type"
+              },
+              "nullable": true
+            },
+            {
+              "name": "status",
+              "type": {
+                "kind": "enum",
+                "ref": "public.order_status"
+              },
+              "nullable": true
+            }
+          ],
+          "sql": "SELECT p.price_cents, p.type, p.status\nFROM products AS p\nORDER BY p.price_cents;"
+        },
+        {
           "name": "findProductsByMinPrice",
           "cardinality": "MANY",
           "variables": [

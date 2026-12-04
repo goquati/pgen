@@ -14,3 +14,9 @@ LIMIT /*$limit*/10;
 SELECT count(*) AS product_count
 FROM products AS p
 WHERE p.price_cents >= /*$minPriceCents*/0;
+
+-- Enum columns in the result (#28).
+-- name: findProductStatuses :many
+SELECT p.price_cents, p.type, p.status
+FROM products AS p
+ORDER BY p.price_cents;
