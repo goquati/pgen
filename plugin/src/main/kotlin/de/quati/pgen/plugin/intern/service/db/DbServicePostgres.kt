@@ -13,7 +13,6 @@ import de.quati.pgen.plugin.intern.model.spec.Table
 import de.quati.pgen.plugin.intern.service.db.ColumnData.Companion.parseColumnData
 import de.quati.pgen.plugin.intern.service.db.TypeData.Companion.parseTypeData
 import org.intellij.lang.annotations.Language
-import org.postgresql.util.PGobject
 import java.sql.DriverManager
 import java.sql.ResultSet
 
@@ -51,14 +50,18 @@ internal class DbServicePostgres(
         val statements = rawStatements.map { raw ->
             val inputTypes = runCatching {
                 execute("PREPARE ${raw.preparedStmt()} AS\n${raw.preparedPsql};")
+                // The internal type names (int4, not integer, the text of a regtype), in the order of the parameters.
                 val result = executeQuery(
                     """
-                    SELECT parameter_types as types
-                    FROM pg_prepared_statements
-                    WHERE name = '${raw.preparedStmt()}';
+                    SELECT ty.typname AS type_name
+                    FROM pg_catalog.pg_prepared_statements AS ps
+                             CROSS JOIN LATERAL unnest(ps.parameter_types) WITH ORDINALITY AS p(type_oid, idx)
+                             JOIN pg_catalog.pg_type AS ty ON ty.oid = p.type_oid
+                    WHERE ps.name = '${raw.preparedStmt()}'
+                    ORDER BY p.idx;
                     """.trimIndent()
-                ) { rs -> (rs.getArray("types").array as Array<*>).map { (it as? PGobject)?.value!! } }
-                    .single().map(Type.Primitive::parse)
+                ) { rs -> rs.getString("type_name")!! }
+                    .map(Type.Primitive::parse)
                 execute("DEALLOCATE ${raw.preparedStmt()};")
                 result
             }.getOrElse { error("Failed to extract input types of statement '${raw.name}': ${it.message}") }

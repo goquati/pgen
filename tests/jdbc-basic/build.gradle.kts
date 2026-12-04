@@ -44,7 +44,7 @@ pgen {
             addSchemas("public")
         }
         statements {
-            //addScript("./test-queries.sql")
+            addScript("$projectDir/../statements/foo.sql")
         }
         typeMappings {
             add("public.user_id", clazz = "$sharedModule.UserId")
