@@ -1369,6 +1369,41 @@
           "sql": "SELECT p.price_cents, p.type, p.status\nFROM products AS p\nORDER BY p.price_cents;"
         },
         {
+          "name": "findProductStatusesFirst",
+          "cardinality": "MANY",
+          "variables": [],
+          "variableTypes": {},
+          "columns": [
+            {
+              "name": "status",
+              "type": {
+                "kind": "enum",
+                "ref": "public.order_status"
+              },
+              "nullable": true
+            },
+            {
+              "name": "description",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "price_cents",
+              "type": "int4",
+              "nullable": true
+            },
+            {
+              "name": "type",
+              "type": {
+                "kind": "enum",
+                "ref": "public.product_type"
+              },
+              "nullable": true
+            }
+          ],
+          "sql": "SELECT p.status, p.description, p.price_cents, p.type\nFROM products AS p\nORDER BY p.price_cents;"
+        },
+        {
           "name": "findProductsByMinPrice",
           "cardinality": "MANY",
           "variables": [
