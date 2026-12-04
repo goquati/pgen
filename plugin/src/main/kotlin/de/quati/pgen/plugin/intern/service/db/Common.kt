@@ -5,7 +5,6 @@ import de.quati.pgen.plugin.intern.model.spec.Column.Type
 import de.quati.pgen.plugin.intern.model.spec.SchemaName
 import de.quati.pgen.plugin.intern.model.spec.SqlObjectName
 import de.quati.pgen.plugin.intern.service.db.TypeData.Companion.parseTypeData
-import java.sql.ResultSet
 
 
 internal data class ColumnData(
@@ -18,12 +17,12 @@ internal data class ColumnData(
     val typeData: TypeData,
 ) {
     companion object {
-        fun ResultSet.parseColumnData(): ColumnData {
+        fun SqlRow.parseColumnData(): ColumnData {
             return ColumnData(
                 pos = getInt("pos"),
                 tableSchema = getString("table_schema")!!.let(::SchemaName),
-                tableName = getString("table_name"),
-                columnName = getString("column_name"),
+                tableName = getString("table_name")!!,
+                columnName = getString("column_name")!!,
                 isNullable = getBoolean("is_nullable"),
                 columnDefault = getString("column_default"),
                 typeData = parseTypeData(),
@@ -43,14 +42,14 @@ internal data class TypeData(
     val elementTypeCategory: String?,
 ) {
     companion object {
-        fun ResultSet.parseTypeData(): TypeData {
+        fun SqlRow.parseTypeData(): TypeData {
             return TypeData(
                 domainSchema = getString("domain_schema")?.let(::SchemaName),
                 domainName = getString("domain_name"),
                 innerTypeSchema = getString("inner_type_schema")!!.let(::SchemaName),
-                innerTypeName = getString("inner_type_name"),
-                numericPrecision = getInt("numeric_precision").takeIf { !wasNull() },
-                numericScale = getInt("numeric_scale").takeIf { !wasNull() },
+                innerTypeName = getString("inner_type_name")!!,
+                numericPrecision = getIntOrNull("numeric_precision"),
+                numericScale = getIntOrNull("numeric_scale"),
                 typeCategory = getString("type_category"),
                 elementTypeCategory = getString("element_type_category"),
             )

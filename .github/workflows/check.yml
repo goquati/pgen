@@ -24,7 +24,7 @@ concurrency:
   group: check-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Each test project runs in its own job, in parallel. On one runner they would share one Docker Compose project
+# Each test project runs in its own job, in parallel, next to the playground build. On one runner they would share one Docker Compose project
 # (startDb/stopDb per profile), so they are kept on separate runners instead.
 jobs:
   tests:
@@ -59,3 +59,23 @@ jobs:
         with:
           name: test-report-${{ matrix.project }}
           path: tests/${{ matrix.project }}/build/reports/tests/test
+
+  # The playground compiles the plugin's generator to JavaScript with TeaVM: a change to the plugin can break it.
+  playground:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build the playground
+        run: cd ./playground && ./gradlew site
