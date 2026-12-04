@@ -11,11 +11,14 @@ import java.nio.file.Path
 internal data class Config(
     val dbConfigs: List<Db>,
     val packageName: PackageName,
-    val specFilePath: Path,
+    /** Not set in the browser playground, which has no file system. */
+    val specFilePath: Path?,
     val connectionType: ConnectionType,
     val oas: Oas?,
     val uuidType: UuidType,
 ) {
+    fun requireSpecFilePath(): Path = specFilePath ?: error("no path pgen spec file defined")
+
     fun toGlobalConfig() = Global(
         packageName = packageName,
         connectionType = connectionType,

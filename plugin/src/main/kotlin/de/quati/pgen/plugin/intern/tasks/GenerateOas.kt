@@ -7,18 +7,22 @@ import de.quati.pgen.plugin.intern.model.oas.EnumOasData
 import de.quati.pgen.plugin.intern.model.oas.MetaOasData
 import de.quati.pgen.plugin.intern.model.oas.OasGenContext
 import de.quati.pgen.plugin.intern.model.oas.TableOasData
+import de.quati.pgen.plugin.intern.model.spec.PgenSpec
 import de.quati.pgen.plugin.intern.service.DirectorySyncService
+import de.quati.pgen.plugin.intern.service.OutputSink
 import de.quati.pgen.plugin.intern.codegen.CodeGenContext
 import de.quati.pgen.plugin.intern.codegen.oas.toOpenApi
-import org.gradle.api.logging.Logger
+import org.slf4j.Logger
 
 internal fun generateOas(
     config: Config,
+    spec: PgenSpec,
+    sink: (Config.Oas) -> OutputSink,
     logger: Logger,
 ) {
     val oasConfig = config.oas ?: return
 
-    val oasData = config.codeGenContextSequence().mapNotNull { codeGenContext ->
+    val oasData = config.codeGenContextSequence(spec).mapNotNull { codeGenContext ->
         val oasTables = with(codeGenContext) {
             getOasTables().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
         }
@@ -39,7 +43,7 @@ internal fun generateOas(
         oasCommonName = oasConfig.oasCommonName,
     ).run {
         DirectorySyncService(
-            outDir = oasConfig.oasRootPath,
+            sink = sink(oasConfig),
             name = "OpenApi files",
             logger = logger,
         ).useWith {

@@ -1,0 +1,71 @@
+name: Playground
+
+# Builds the browser playground (playground/: the generator compiled to JavaScript, with PostgreSQL as PGlite) and
+# deploys it to GitHub Pages, served at playground.pgen.quati.de. Called by the publish workflow for each release, so
+# the playground matches the released version; can also be started by hand, e.g. after a change to the page.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The pgen version shown in the playground
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The pgen version shown in the playground (default - the latest tag)
+        type: string
+        required: false
+
+# One deployment at a time; a newer one waits instead of cancelling a running one.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build the playground
+        env:
+          VERSION: ${{ inputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${VERSION:-$(git describe --tags --abbrev=0)}"
+          echo "Building the playground for pgen $version"
+          cd ./playground && ./gradlew site -PpgenVersion="$version"
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: playground/build/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

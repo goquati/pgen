@@ -46,7 +46,8 @@ public open class ConfigBuilder internal constructor() {
         dbConfigs.add(db)
     }
 
-    internal fun build() = Config(
+    /** [requireSpecFilePath]: `false` in the browser playground, which has no file system. */
+    internal fun build(requireSpecFilePath: Boolean = true) = Config(
         dbConfigs = dbConfigs
             .also { dbs ->
                 val duplicateDbNames = dbs.map { it.dbName }.groupBy { it }.filterValues { it.size > 1 }.keys
@@ -55,7 +56,7 @@ public open class ConfigBuilder internal constructor() {
             }
             .takeIf { it.isNotEmpty() } ?: error("no DB config defined"),
         packageName = packageName?.let { PackageName(it) } ?: error("no output package defined"),
-        specFilePath = specFilePath ?: error("no path pgen spec file defined"),
+        specFilePath = specFilePath ?: if (requireSpecFilePath) error("no path pgen spec file defined") else null,
         connectionType = connectionType,
         oas = oas,
         uuidType = uuidType,

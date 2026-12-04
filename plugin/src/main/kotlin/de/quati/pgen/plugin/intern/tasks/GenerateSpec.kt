@@ -4,31 +4,42 @@ import de.quati.pgen.plugin.intern.model.config.Config
 import de.quati.pgen.plugin.intern.model.config.SqlObjectFilter
 import de.quati.pgen.plugin.intern.model.spec.Column
 import de.quati.pgen.plugin.intern.model.spec.PgenSpec
+import de.quati.pgen.plugin.intern.model.spec.Statement
 import de.quati.pgen.plugin.intern.service.db.DbServicePostgres
 import de.quati.pgen.plugin.intern.codegen.toSqlObjectNameOrNull
 import de.quati.pgen.plugin.intern.service.db.DbService
-import de.quati.pgen.plugin.intern.util.parseStatements
-import kotlin.io.path.createParentDirectories
-import kotlin.io.path.writeText
+import de.quati.pgen.plugin.intern.service.db.SqlExecutor
 
 
-internal fun generateSpec(config: Config) {
-    val databases = config.dbConfigs.map { configDb -> generateDbSpec(configDb) }
-    val spec = PgenSpec(
+/**
+ * Extracts the spec of each DB of [config] from the database [executor] connects to, with the named statements
+ * [statements] reads for it.
+ */
+internal fun generateSpec(
+    config: Config,
+    executor: (Config.Db) -> SqlExecutor,
+    statements: (Config.Db) -> List<Statement.Raw>,
+): PgenSpec {
+    val databases = config.dbConfigs.map { configDb ->
+        generateDbSpec(configDb, executor = executor(configDb), rawStatements = statements(configDb))
+    }
+    return PgenSpec(
         databases = databases.sortedBy { it.name },
     )
-    val jsonStr = spec.encodeToYaml()
-    config.specFilePath.createParentDirectories().writeText(jsonStr)
 }
 
-internal fun generateDbSpec(config: Config.Db): PgenSpec.Database {
+internal fun generateDbSpec(
+    config: Config.Db,
+    executor: SqlExecutor,
+    rawStatements: List<Statement.Raw>,
+): PgenSpec.Database {
     val dbService: DbService = DbServicePostgres(
         columnTypeMappings = config.columnTypeMappings,
-        connectionConfig = config.connection ?: error("no DB connection config defined")
+        executor = executor,
     )
 
     return dbService.use { dbService ->
-        val statements = dbService.getStatements(parseStatements(config.statementScripts))
+        val statements = dbService.getStatements(rawStatements)
         val tables = dbService.getTablesWithForeignTables(config.tableFilter)
         val allColumnTypes = tables.asSequence().flatMap { it.columns }.map { it.type }
             .map { if (it is Column.Type.NonPrimitive.Array) it.element else it }.toSet()
