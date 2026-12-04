@@ -1,6 +1,5 @@
 package de.quati.pgen.plugin.intern.service.db
 
-import de.quati.pgen.plugin.intern.model.config.Config
 import de.quati.pgen.plugin.intern.model.config.SqlObjectFilter
 import de.quati.pgen.plugin.intern.model.spec.Column
 import de.quati.pgen.plugin.intern.model.spec.Enum
@@ -13,35 +12,15 @@ import de.quati.pgen.plugin.intern.model.spec.Table
 import de.quati.pgen.plugin.intern.service.db.ColumnData.Companion.parseColumnData
 import de.quati.pgen.plugin.intern.service.db.TypeData.Companion.parseTypeData
 import org.intellij.lang.annotations.Language
-import org.postgresql.util.PGobject
-import java.sql.DriverManager
-import java.sql.ResultSet
 
 internal class DbServicePostgres(
     columnTypeMappings: Collection<Type.CustomType>,
-    connectionConfig: Config.Db.Connection
+    private val executor: SqlExecutor,
 ) : DbService(columnTypeMappings = columnTypeMappings) {
-    private val connection by lazy {
-        if ("postgresql" in connectionConfig.url)
-            Class.forName("org.postgresql.Driver", true, this::class.java.classLoader) // forces init
-        DriverManager.getConnection(
-            connectionConfig.url,
-            connectionConfig.user,
-            connectionConfig.password,
-        )
-    }
+    private fun execute(@Language("sql") query: String) = executor.execute(query)
 
-    private fun execute(@Language("sql") query: String) {
-        connection.createStatement().use { statement -> statement.execute(query) }
-    }
-
-    private fun <T> executeQuery(@Language("sql") query: String, mapper: (ResultSet) -> T): List<T> {
-        return connection.createStatement().use { statement ->
-            statement.executeQuery(query).use { rs ->
-                buildList { while (rs.next()) add(mapper(rs)) }
-            }
-        }
-    }
+    private fun <T> executeQuery(@Language("sql") query: String, mapper: (SqlRow) -> T): List<T> =
+        executor.query(query, mapper)
 
     override fun getStatements(rawStatements: List<Statement.Raw>): List<Statement> {
         if (rawStatements.isEmpty()) return emptyList()
@@ -53,11 +32,11 @@ internal class DbServicePostgres(
                 execute("PREPARE ${raw.preparedStmt()} AS\n${raw.preparedPsql};")
                 val result = executeQuery(
                     """
-                    SELECT parameter_types as types
+                    SELECT parameter_types::text[] as types
                     FROM pg_prepared_statements
                     WHERE name = '${raw.preparedStmt()}';
                     """.trimIndent()
-                ) { rs -> (rs.getArray("types").array as Array<*>).map { (it as? PGobject)?.value!! } }
+                ) { rs -> rs.getStringList("types")!!.map { it!! } }
                     .single().map(Type.Primitive::parse)
                 execute("DEALLOCATE ${raw.preparedStmt()};")
                 result
@@ -413,7 +392,7 @@ internal class DbServicePostgres(
         ) { resultSet ->
             val name = SqlObjectName(
                 schema = SchemaName(resultSet.getString("enum_schema")!!),
-                name = resultSet.getString("enum_name"),
+                name = resultSet.getString("enum_name")!!,
             )
             val field = EnumField(
                 order = resultSet.getInt("enum_value_order").takeIf { it > 0 }!!.toUInt(),
@@ -435,6 +414,6 @@ internal class DbServicePostgres(
     }
 
     override fun close() {
-        connection.close()
+        executor.close()
     }
 }

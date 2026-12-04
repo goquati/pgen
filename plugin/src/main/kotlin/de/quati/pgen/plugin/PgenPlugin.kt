@@ -1,8 +1,8 @@
 package de.quati.pgen.plugin
 
 import de.quati.pgen.plugin.intern.tasks.flywayMigration
-import de.quati.pgen.plugin.intern.tasks.generateCode
-import de.quati.pgen.plugin.intern.tasks.generateSpec
+import de.quati.pgen.plugin.intern.tasks.generateCodeFromSpecFile
+import de.quati.pgen.plugin.intern.tasks.generateSpecFile
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
@@ -28,17 +28,17 @@ public class PgenPlugin : Plugin<Project> {
             task.doLast {
                 val config = configProvider.get()
                 flywayMigration(config, logger = it.logger)
-                generateSpec(config = config)
+                generateSpecFile(config = config)
             }
         }
 
         val pgenGenerateCode = project.tasks.register("pgenGenerateCode") { task ->
             task.mustRunAfter(pgenGenerateSpec)
             task.group = TASK_GROUP
-            task.inputs.files(configProvider.map { it.specFilePath })
+            task.inputs.files(configProvider.map { it.requireSpecFilePath() })
             task.outputs.dir(genDir)
             task.doLast {
-                generateCode(config = configProvider.get(), outputPath = genDir.get(), logger = it.logger)
+                generateCodeFromSpecFile(config = configProvider.get(), outputPath = genDir.get(), logger = it.logger)
             }
         }
 

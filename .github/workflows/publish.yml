@@ -99,6 +99,17 @@ jobs:
           GRADLE_PUBLISH_SECRET: ${{ secrets.GRADLE_PUBLISH_SECRET }}
         run: cd ./plugin && ./gradlew publishPlugins
 
+  # The browser playground of the released version, at playground.pgen.quati.de.
+  publish-playground:
+    needs: publish-plugin
+    uses: ./.github/workflows/playground.yml
+    with:
+      version: ${{ github.event.release.tag_name }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+
   # Post-release: point README and examples to the released version.
   update-docs:
     needs: publish-plugin

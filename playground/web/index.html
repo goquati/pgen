@@ -1,0 +1,1093 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pgen Playground</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="vendor/codemirror/codemirror.min.css">
+<link rel="stylesheet" href="vendor/codemirror/theme/material-darker.min.css">
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1d1d1f; --muted: #6e6e73; --line: #e3e3e8; --panel: #f7f7f9; --hover: #ececf1;
+    --accent: #336791; --accent-fg: #ffffff; --warn: #9a6700; --err: #cf222e; --ok: #1a7f37;
+    --err-line: rgb(207 34 46 / .12);
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --tok-kw: #770088; --tok-fn: #0055aa; --tok-str: #aa1111; --tok-num: #116644; --tok-prop: #1d1d1f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1a1a1d; --fg: #ececf1; --muted: #9a9aa2; --line: #2f2f35; --panel: #212125; --hover: #2c2c32;
+      --accent: #6ea8dc; --accent-fg: #16161a; --warn: #e3b341; --err: #ff7b72; --ok: #56d364;
+      --err-line: rgb(255 123 114 / .14);
+      --tok-kw: #c792ea; --tok-fn: #82aaff; --tok-str: #c3e88d; --tok-num: #f78c6c; --tok-prop: #eeffff;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--fg);
+         display: flex; flex-direction: column; }
+
+  header { display: flex; gap: 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 650; }
+  header h1 span { color: var(--accent); }
+  button { background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 6px; padding: 6px 14px;
+           font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.secondary { background: none; color: var(--muted); border: 1px solid var(--line); font-weight: 500; }
+  button.secondary:hover { color: var(--fg); border-color: var(--muted); }
+  kbd { font: 11px var(--mono); opacity: .75; margin-left: 6px; }
+  label.auto { display: flex; gap: 6px; align-items: center; color: var(--muted); cursor: pointer; user-select: none; }
+  #status { margin-left: auto; }
+  .status { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .status.error { color: var(--err); }
+
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+  .pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .pane + .pane { border-left: 1px solid var(--line); }
+  .pane-title { display: flex; align-items: center; gap: 8px; padding: 6px 16px; font-size: 12px; color: var(--muted);
+                border-bottom: 1px solid var(--line); background: var(--panel); text-transform: uppercase; letter-spacing: .04em; }
+  .pane-title .hint { text-transform: none; letter-spacing: 0; margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sql-tabs { display: flex; gap: 2px; margin: -6px 0 -7px -8px; }
+  .sql-tabs button { background: none; color: var(--muted); border-radius: 0; padding: 7px 8px 5px; font: 12.5px var(--mono);
+                     border-bottom: 2px solid transparent; text-transform: none; letter-spacing: 0; font-weight: 500; }
+  .sql-tabs button:hover { color: var(--fg); }
+  .sql-tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
+  .editor { flex: 1; min-height: 0; position: relative; }
+  .editor[hidden] { display: none; }
+  .editor .CodeMirror { position: absolute; inset: 0; height: auto; font: 13px/1.55 var(--mono); background: var(--bg); color: var(--fg); }
+  .CodeMirror-gutters { background: var(--bg); border-right: 1px solid var(--line); }
+  .CodeMirror-linenumber { color: var(--muted); opacity: .7; }
+  .cm-s-default .CodeMirror-activeline-background { background: var(--panel); }
+  .cm-s-material-darker.CodeMirror, .cm-s-material-darker .CodeMirror-gutters { background: var(--bg); }
+  .cm-s-material-darker .CodeMirror-activeline-background { background: var(--panel); }
+  .CodeMirror .error-line { background: var(--err-line); }
+
+  .output { flex: 1; min-height: 0; display: grid; grid-template-columns: 230px minmax(0, 1fr); }
+  .files { overflow: auto; border-right: 1px solid var(--line); padding: 6px 0; background: var(--panel); }
+  .files .dir { padding: 8px 12px 2px; font-size: 11px; color: var(--muted); font-family: var(--mono); word-break: break-all; }
+  .files button { display: block; width: 100%; text-align: left; background: none; color: var(--fg); font: 12.5px var(--mono);
+                  font-weight: 400; padding: 3px 12px 3px 20px; border-radius: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .files button:hover { background: var(--hover); }
+  .files button.active { background: var(--accent); color: var(--accent-fg); }
+  .files .empty { padding: 12px; color: var(--muted); font-size: 13px; }
+
+  .messages { border-top: 1px solid var(--line); max-height: 32%; display: flex; flex-direction: column; min-height: 0; }
+  .messages summary { padding: 6px 16px; font-size: 12px; color: var(--muted); cursor: pointer; background: var(--panel);
+                      text-transform: uppercase; letter-spacing: .04em; list-style: none; display: flex; gap: 12px; }
+  .messages summary::-webkit-details-marker { display: none; }
+  .messages summary::before { content: "▸"; }
+  .messages[open] summary::before { content: "▾"; }
+  .count { text-transform: none; letter-spacing: 0; }
+  .count.err { color: var(--err); } .count.warn { color: var(--warn); } .count.ok { color: var(--ok); }
+  .messages ul { margin: 0; padding: 4px 16px 8px; list-style: none; overflow: auto; font: 12.5px/1.5 var(--mono); white-space: pre-wrap; }
+  .messages li { padding: 2px 0 2px 18px; position: relative; }
+  .messages li::before { position: absolute; left: 0; }
+  .messages li.WARN { color: var(--warn); } .messages li.WARN::before { content: "⚠"; }
+  .messages li.ERROR, .messages li.FATAL { color: var(--err); } .messages li.ERROR::before, .messages li.FATAL::before { content: "✕"; }
+
+  .left { display: grid; grid-template-rows: minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); overflow: hidden; }
+  .left > *, .dsl-panel, .dsl { min-width: 0; }
+  .dsl-panel { border-top: 1px solid var(--line); display: flex; flex-direction: column; max-height: 50vh; min-height: 0; }
+  .dsl-panel summary { list-style: none; cursor: pointer; }
+  .dsl-panel summary::-webkit-details-marker { display: none; }
+  .dsl-panel summary::before { content: "▾"; margin-right: 2px; }
+  .dsl-panel:not([open]) summary::before { content: "▸"; }
+  .dsl-panel .pane-title button { margin-left: auto; padding: 2px 10px; font-size: 12px; text-transform: none; letter-spacing: 0; }
+  .dsl { margin: 0; padding: 10px 16px 12px 8px; overflow: auto; max-height: calc(50vh - 34px); font: 13px/1.6 var(--mono); white-space: pre; }
+  .dsl .line { display: flex; align-items: center; min-height: 1.6em; }
+  .dsl .gutter { width: 22px; flex: none; display: flex; justify-content: center; }
+  .dsl .line.context .code, .dsl .line.fixed .code { opacity: .6; }
+  .tok-kw { color: var(--tok-kw); } .tok-fn { color: var(--tok-fn); } .tok-str { color: var(--tok-str); }
+  .tok-num { color: var(--tok-num); } .tok-com { color: var(--muted); font-style: italic; } .tok-prop { color: var(--tok-prop); }
+  .dsl .ctl { font: inherit; background: transparent; border: 0; padding: 0; margin: 0; border-radius: 2px;
+              cursor: pointer; border-bottom: 1px dashed currentColor; line-height: inherit; }
+  .dsl .ctl.tok-kw { color: var(--tok-kw); } .dsl .ctl.tok-str { color: var(--tok-str); } .dsl .ctl.tok-fn { color: var(--tok-fn); }
+  .dsl .ctl:hover, .dsl .ctl:focus { background: var(--hover); outline: none; }
+  .dsl input.ctl { cursor: text; min-width: 2ch; }
+  .dsl button.ctl { font-weight: inherit; }
+  .dsl .remove { background: none; border: 0; padding: 0; width: 16px; color: var(--muted); font: 15px/1 system-ui;
+                 opacity: 0; cursor: pointer; }
+  .dsl .line:hover .remove, .dsl .remove:focus { opacity: 1; }
+  .dsl .remove:hover { color: var(--err); }
+  .dsl .add { background: none; color: var(--muted); border: 1px dashed var(--line); border-radius: 4px; padding: 0 6px;
+              font: 12px/1.35 var(--mono); cursor: pointer; opacity: .55; }
+  .dsl .add:hover, .dsl .add:focus { opacity: 1; color: var(--accent); border-color: var(--accent); }
+  .add-menu { position: fixed; z-index: 10; display: flex; flex-direction: column; min-width: 200px; padding: 4px;
+              background: var(--bg); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgb(0 0 0 / .18); }
+  .add-menu { max-height: min(60vh, 420px); overflow: auto; }
+  .add-menu .hint { float: right; margin-left: 16px; color: var(--muted); font-size: 11.5px; }
+  .add-menu button { background: none; color: var(--fg); text-align: left; font: 12.5px var(--mono); font-weight: 400;
+                     padding: 5px 10px; border-radius: 5px; }
+  .add-menu button:hover, .add-menu button:focus { background: var(--hover); outline: none; }
+  .copied { color: var(--ok); font-size: 12px; text-transform: none; letter-spacing: 0; }
+
+  footer { padding: 4px 16px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); display: flex; gap: 16px; }
+  footer a { color: inherit; }
+
+  .actions { display: flex; gap: 12px; align-items: center; }
+  .code-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  /* only on narrow screens */
+  #more, .tabs, #file-select, .dsl-panel .hint, .code-view .status { display: none; }
+
+  /* Narrow screens: a tab bar and one view at a time, in the full height, instead of five stacked panes. */
+  @media (max-width: 900px) {
+    body { height: 100dvh; }
+    header { flex-wrap: nowrap; gap: 8px; padding: 8px 12px; position: relative; }
+    header h1 { font-size: 15px; margin-right: auto; white-space: nowrap; }
+    kbd, #status { display: none; }
+    #more { display: block; padding: 6px 12px; }
+    .actions { display: none; position: absolute; z-index: 10; right: 12px; top: calc(100% - 2px); flex-direction: column;
+               gap: 4px; padding: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+               box-shadow: 0 6px 24px rgb(0 0 0 / .18); }
+    .actions.open { display: flex; }
+    .actions button { text-align: left; min-width: 180px; }
+    .actions label.auto { padding: 6px 8px; }
+
+    .tabs { display: flex; border-bottom: 1px solid var(--line); background: var(--panel); }
+    .tabs button { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; background: none; color: var(--muted); border-radius: 0; padding: 10px 4px 8px;
+                   border-bottom: 2px solid transparent; font-weight: 500; white-space: nowrap; }
+    .tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
+    .badge { font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 8px; }
+    .badge:empty { display: none; }
+    .badge.err { background: var(--err); color: var(--bg); } .badge.warn { background: var(--warn); color: var(--bg); }
+
+    /* the sections' children are the views: only the selected one is shown, in the full height */
+    main { display: flex; flex-direction: column; }
+    main > section.pane { display: contents; }
+    [data-view] { display: none !important; }
+    body[data-tab="sql"] [data-view="sql"], body[data-tab="options"] [data-view="options"],
+    body[data-tab="code"] [data-view="code"], body[data-tab="problems"] [data-view="problems"] {
+      display: flex !important; flex: 1; min-height: 0; max-height: none; flex-direction: column; border-top: 0; }
+    details[data-view] > summary { cursor: default; }
+    /* a <details> wraps its content in a box of its own: make the list a flex item that scrolls in itself;
+       browsers without ::details-content scroll the whole panel instead */
+    details[data-view]::details-content { display: contents; }
+    details[data-view] { overflow: auto; }
+    details[data-view] > summary::before { content: none !important; }
+
+    .dsl-panel .hint { display: block; margin: 0; padding: 8px 16px 0; font-size: 12px; color: var(--muted); }
+    .dsl { flex: 1; max-height: none; }
+    .messages ul { flex: 1; }
+    .pane-title .hint { display: none; }
+
+    #file-title, .files { display: none; }
+    .code-view .status { display: block; white-space: nowrap; text-transform: none; letter-spacing: 0; }
+    #file-select { display: block; flex: 1; min-width: 0; font: 13px var(--mono); color: var(--fg); background: var(--bg);
+                   border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; text-transform: none; letter-spacing: 0; }
+    .output { grid-template-columns: minmax(0, 1fr); }
+    footer { display: none; }
+  }
+  /* touch: no hover to reveal the remove buttons */
+  @media (hover: none) {
+    .dsl .remove { opacity: 1; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>pgen <span>Playground</span></h1>
+  <button id="run" disabled>Generate<kbd id="shortcut">⌘↵</kbd></button>
+  <div class="actions" id="actions">
+    <label class="auto"><input type="checkbox" id="auto" checked> Generate while typing</label>
+    <button id="reset" class="secondary" title="Back to the example schema and queries and the default options">Reset</button>
+    <button id="share" class="secondary" title="Copy a link to this schema, these queries and these options">Share</button>
+  </div>
+  <button id="more" class="secondary" aria-label="More" aria-expanded="false" aria-controls="actions">⋯</button>
+  <span class="status" id="status">Loading…</span>
+</header>
+<!-- narrow screens: one view at a time -->
+<nav class="tabs" id="tabs" role="tablist">
+  <button role="tab" data-tab="sql" aria-controls="view-sql">SQL</button>
+  <button role="tab" data-tab="options" aria-controls="view-options">Options</button>
+  <button role="tab" data-tab="code" aria-controls="view-code">Kotlin</button>
+  <button role="tab" data-tab="problems" aria-controls="messages">Problems <span class="badge" id="badge"></span></button>
+</nav>
+<main>
+  <section class="pane left">
+   <div class="pane" data-view="sql" id="view-sql">
+    <div class="pane-title">
+      <div class="sql-tabs" role="tablist" aria-label="SQL">
+        <button role="tab" data-sql="schema" aria-selected="true">schema.sql</button>
+        <button role="tab" data-sql="queries" aria-selected="false">queries.sql</button>
+      </div>
+      <span class="hint" id="sql-hint"></span>
+    </div>
+    <div class="editor" data-sql-editor="schema"><textarea id="schema" autocomplete="off">-- The schema, e.g. your Flyway migrations: runs in PostgreSQL (PGlite) right in this page.
+create type order_status as enum ('PENDING', 'PAID', 'CANCELLED', 'REFUNDED');
+
+create domain user_id as uuid;
+create domain non_empty_text as text check (length(trim(value)) > 0);
+
+create table users
+(
+    id         user_id primary key     default gen_random_uuid(),
+    username   non_empty_text not null unique,
+    email      text,
+    roles      text[]         not null default array ['user'],
+    created_at timestamptz    not null default now()
+);
+
+create table products
+(
+    id          serial primary key,
+    sku         text           not null unique,
+    name        non_empty_text not null,
+    price_cents int            not null check (price_cents > 0),
+    metadata    jsonb
+);
+
+create table orders
+(
+    id          uuid primary key      default gen_random_uuid(),
+    user_id     user_id      not null references users (id) on delete cascade,
+    product_id  int          not null references products (id),
+    status      order_status not null default 'PENDING',
+    total_cents int          not null,
+    placed_at   timestamptz  not null default now()
+);
+</textarea></div>
+    <div class="editor" data-sql-editor="queries" hidden><textarea id="queries" autocomplete="off">-- Named queries: pgen generates a typed function for each.
+-- /*$name*/ marks a parameter (followed by an example value), /*nonnull*/ a column that is never null.
+
+-- name: findOrdersOfUser :many
+SELECT o.id,
+       o.total_cents,
+       o.placed_at,
+       p.name AS /*nonnull*/ product_name
+FROM orders AS o
+         JOIN products AS p ON p.id = o.product_id
+WHERE o.user_id = /*$userId*/'00000000-0000-0000-0000-000000000000'
+  AND p.sku LIKE /*$skuPattern*/'%';
+
+-- name: countUsers :one
+SELECT count(*) AS /*nonnull*/ count
+FROM users;
+</textarea></div>
+   </div>
+    <details class="dsl-panel" open data-view="options" id="view-options">
+      <summary class="pane-title">Generator options · build.gradle.kts <span class="copied" id="copied"></span><button id="copy">Copy</button></summary>
+      <p class="hint">Tap values to change them, + adds settings, × removes them.</p>
+      <div class="dsl" id="dsl" aria-label="Generator options"></div>
+    </details>
+  </section>
+  <section class="pane">
+   <div class="code-view" data-view="code" id="view-code">
+    <div class="pane-title"><span id="file-title">Generated Kotlin</span>
+      <select id="file-select" aria-label="Generated file"></select><span class="status"></span></div>
+    <div class="output">
+      <nav class="files" id="files" aria-label="Generated files"></nav>
+      <div class="editor"><textarea id="code"></textarea></div>
+    </div>
+   </div>
+    <details class="messages" id="messages" open data-view="problems">
+      <summary>Problems <span class="count" id="counts"></span></summary>
+      <ul id="message-list"></ul>
+    </details>
+  </section>
+</main>
+<footer>
+  <a href="https://github.com/goquati/pgen">pgen @PGEN_VERSION@</a>
+  <span>Runs entirely in your browser, with PostgreSQL compiled to WebAssembly (<a href="https://pglite.dev">PGlite</a> @PGLITE_VERSION@): the SQL never leaves this page.</span>
+</footer>
+
+<script src="vendor/codemirror/codemirror.min.js"></script>
+<script src="vendor/codemirror/mode/sql.min.js"></script>
+<script src="vendor/codemirror/mode/clike.min.js"></script>
+<script src="vendor/codemirror/mode/javascript.min.js"></script>
+<script src="vendor/codemirror/addon/matchbrackets.min.js"></script>
+<script src="vendor/codemirror/addon/active-line.min.js"></script>
+<script src="playground.js"></script>
+<script>
+  const $ = id => document.getElementById(id);
+  const dark = matchMedia("(prefers-color-scheme: dark)");
+  const theme = () => dark.matches ? "material-darker" : "default";
+
+  const sqlOptions = {
+    mode: "text/x-pgsql", theme: theme(), lineNumbers: true, indentUnit: 4, tabSize: 4, styleActiveLine: true,
+    matchBrackets: true, extraKeys: { Tab: cm => cm.execCommand("insertSoftTab") },
+  };
+  const schemaEditor = CodeMirror.fromTextArea($("schema"), sqlOptions);
+  const queriesEditor = CodeMirror.fromTextArea($("queries"), sqlOptions);
+  const sqlEditors = { schema: schemaEditor, queries: queriesEditor };
+  const codeView = CodeMirror.fromTextArea($("code"), {
+    mode: "text/x-kotlin", theme: theme(), lineNumbers: true, readOnly: true, matchBrackets: true,
+  });
+  dark.addEventListener("change", () => [schemaEditor, queriesEditor, codeView].forEach(cm => cm.setOption("theme", theme())));
+
+  const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+  $("shortcut").textContent = isMac ? "⌘↵" : "Ctrl+↵";
+
+  // ---- schema.sql and queries.sql ----
+  const SQL_HINTS = {
+    schema: "runs before the spec is read, like Flyway's migrations",
+    queries: "named queries: statements { addScript(…) }",
+  };
+  let sqlTab = "schema";
+  function showSql(name) {
+    sqlTab = name;
+    document.querySelectorAll(".sql-tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.sql === name));
+    document.querySelectorAll("[data-sql-editor]").forEach(e => e.hidden = e.dataset.sqlEditor !== name);
+    $("sql-hint").textContent = SQL_HINTS[name];
+    sqlEditors[name].refresh();
+  }
+  document.querySelectorAll(".sql-tabs button").forEach(b => b.onclick = () => showSql(b.dataset.sql));
+  showSql("schema");
+
+  let files = {};
+  let selected = null;
+  /** The spec of the last successful run, for the suggestions of "+". */
+  let lastSpec = null;
+
+  // ---- Generator options, shown and edited as the pgen {} DSL of build.gradle.kts ----
+  // The mappings are absent until added with "+", and removed again with "×".
+  const DEFAULT_OPTIONS = {
+    packageName: "com.example.generated",
+    connectionType: "JDBC",
+    uuidType: "KOTLIN",
+    db: {
+      name: "base",
+      schemas: ["public"],
+      tables: [],
+      typeMappings: [{ sqlType: "public.user_id", clazz: "com.example.shared.UserId" }],
+      enumMappings: [],
+      typeOverwrites: [],
+      columnTypeMappings: [],
+    },
+  };
+  const LISTS = ["schemas", "tables", "typeMappings", "enumMappings", "typeOverwrites", "columnTypeMappings"];
+  const STORAGE_KEY = "pgen-playground-options";
+  /** Saved or shared options on top of the defaults, so settings added since then get their default. */
+  function withDefaults(saved) {
+    return Object.assign(structuredClone(DEFAULT_OPTIONS), saved, { db: { ...DEFAULT_OPTIONS.db, ...saved.db } });
+  }
+  // the saved options are loaded at the start, once everything to check them is defined
+  let options = structuredClone(DEFAULT_OPTIONS);
+
+  const get = path => path.split(".").reduce((o, k) => o?.[k], options);
+  function changed() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(options)); } catch (_) {}
+    scheduleUrlUpdate();
+    renderDsl();
+    run();
+  }
+  const set = (path, value) => {
+    const keys = path.split(".");
+    keys.slice(0, -1).reduce((o, k) => o[k] ??= {}, options)[keys.at(-1)] = value;
+    changed();
+  };
+  const unset = path => {
+    const keys = path.split(".");
+    const parent = keys.slice(0, -1).reduce((o, k) => o[k], options);
+    if (Array.isArray(parent)) parent.splice(Number(keys.at(-1)), 1); else delete parent[keys.at(-1)];
+    changed();
+  };
+  const push = (path, value) => { get(path).push(value); changed(); };
+
+  // Suggestions for new mappings, from the spec of the last run.
+  const pascal = name => name.split(/[^a-zA-Z0-9]+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join("");
+  const specDb = () => lastSpec?.databases?.[0];
+  function specDomains() {
+    const refs = new Set();
+    const visit = type => {
+      if (type && typeof type === "object") {
+        if (type.kind === "domain") refs.add(type.ref);
+        Object.values(type).forEach(visit);
+      }
+    };
+    for (const t of specDb()?.tables ?? []) for (const c of t.columns) visit(c.type);
+    return [...refs];
+  }
+  function suggest(list) {
+    const mapped = new Set(get(`db.${list}`).map(m => m.sqlType ?? m.sqlColumn));
+    const pkg = `${options.packageName.replace(/\.generated$/, "")}.shared`;
+    if (list === "typeMappings") {
+      const ref = specDomains().find(r => !mapped.has(r)) ?? "public.email";
+      return { sqlType: ref, clazz: `${pkg}.${pascal(ref.split(".").pop())}` };
+    }
+    if (list === "enumMappings") {
+      const name = (specDb()?.enums ?? []).map(e => e.name).find(n => !mapped.has(n)) ?? "public.order_status";
+      return { sqlType: name, clazz: `${pkg}.${pascal(name.split(".").pop())}` };
+    }
+    if (list === "typeOverwrites") {
+      const columns = (specDb()?.tables ?? []).flatMap(t => (t.primaryKey?.columns ?? []).map(c => `${t.name}.${c}`));
+      const column = columns.find(c => !mapped.has(c)) ?? "public.orders.id";
+      const [, table] = column.split(".");
+      return { sqlColumn: column, clazz: `${pkg}.${pascal(table)}Id` };
+    }
+    if (list === "columnTypeMappings")
+      return { sqlType: "pg_catalog.inet", columnTypeClass: `${pkg}.InetColumnType`, valueClass: "java.net.InetAddress" };
+    if (list === "tables") {
+      const name = (specDb()?.tables ?? [])[0]?.name ?? "public.users";
+      const [schema, table] = name.split(".");
+      return { schema, table };
+    }
+  }
+
+  // Parts of a line: tokens and controls. A line is {indent, parts, context?, fixed?, remove?, add?, blank?}.
+  // context: shown, but not part of the copied code; fixed: part of it, but not used by the page.
+  const t = (cls, text) => ({ cls, text });
+  const str = path => ({ str: path });
+  const choice = (path, values, show, cls = "tok-fn") => ({ choice: path, values, show, cls });
+  const addInline = items => ({ addItems: items });  // a "+" inside a line; not part of the code
+  const ui = text => ({ cls: "", text, ui: true });   // text only on the page, e.g. the space before a "+"
+  const ws = text => t("", text);
+  const com = text => t("tok-com", "  // " + text);
+  const q = path => [ws('"'), str(path), ws('"')];
+  const lit = text => t("tok-str", `"${text}"`);
+
+  function dslLines() {
+    const o = options;
+    const db = o.db;
+    const L = [];
+    const line = (indent, parts, extra = {}) => L.push({ indent, parts, ...extra });
+    const addLine = (indent, items) => {
+      const available = items.filter(i => i.when !== false);
+      if (available.length) L.push({ indent, parts: [], add: available });
+    };
+
+    line(0, [t("tok-fn", "plugins"), ws(" { "), t("tok-fn", "id"), ws("("), lit("de.quati.pgen"), ws(") "),
+      t("tok-kw", "version"), ws(" "), lit("@PGEN_VERSION@"), ws(" }")], { context: true });
+    line(0, [], { blank: true, context: true });
+    line(0, [t("tok-fn", "pgen"), ws(" {")]);
+    line(1, [t("tok-fn", "addDb"), ws("("), ...q("db.name"), ws(") {")]);
+    line(2, [t("tok-fn", "connection"), ws(" {"), com("here: PGlite in this page")], { fixed: true });
+    line(3, [t("tok-fn", "url"), ws("("), lit("jdbc:postgresql://localhost:5432/postgres"), ws(")")], { fixed: true });
+    line(3, [t("tok-fn", "user"), ws("("), lit("postgres"), ws(")")], { fixed: true });
+    line(3, [t("tok-fn", "password"), ws("("), lit("postgres"), ws(")")], { fixed: true });
+    line(2, [ws("}")], { fixed: true });
+    line(2, [t("tok-fn", "flyway"), ws(" { "), t("tok-fn", "migrationDirectory"), ws("("),
+      lit("$projectDir/src/main/resources/db/migration"), ws(") }"), com("schema.sql on the left")], { fixed: true });
+
+    // tableFilter: addSchemas(…) and addTable(…)
+    line(2, [t("tok-fn", "tableFilter"), ws(" {")]);
+    if (db.schemas.length)
+      line(3, [t("tok-fn", "addSchemas"), ws("("),
+        ...db.schemas.flatMap((_, i) => [...(i ? [ws(", ")] : []), ...q(`db.schemas.${i}`)]),
+        ui(" "), addInline([{ label: "another schema", apply: () => push("db.schemas", "other") }]), ws(")"),
+        com("clear a name to remove it")], { remove: "db.schemas" });
+    db.tables.forEach((_, i) => line(3, [t("tok-fn", "addTable"), ws("("), ...q(`db.tables.${i}.schema`), ws(", "),
+      ...q(`db.tables.${i}.table`), ws(")")], { remove: `db.tables.${i}` }));
+    addLine(3, [
+      { label: "addSchemas(…)", when: !db.schemas.length, apply: () => set("db.schemas", ["public"]) },
+      { label: "addTable(…)", apply: () => push("db.tables", suggest("tables")) },
+    ]);
+    line(2, [ws("}")]);
+
+    if (queriesEditor.getValue().trim())
+      line(2, [t("tok-fn", "statements"), ws(" { "), t("tok-fn", "addScript"), ws("("),
+        lit("$projectDir/src/main/resources/queries.sql"), ws(") }"), com("queries.sql on the left")], { fixed: true });
+
+    // the mappings: add(…) lines in their block
+    const block = (list, render, itemAdds = () => []) => {
+      const entries = db[list];
+      if (!entries.length) return;
+      line(2, [t("tok-fn", list), ws(" {")], { remove: `db.${list}` });
+      entries.forEach((m, i) => {
+        const path = `db.${list}.${i}`;
+        const adds = itemAdds(m, path);
+        line(3, [t("tok-fn", "add"), ws("("), ...render(m, path), ws(")"),
+          ...(adds.length ? [ui(" "), addInline(adds)] : [])], { remove: path });
+      });
+      addLine(3, [{ label: "add(…)", apply: () => push(`db.${list}`, suggest(list)) }]);
+      line(2, [ws("}")]);
+    };
+    const parseFunctionAdd = (m, path) => m.parseFunction === undefined
+      ? [{ label: "parseFunction", apply: () => set(`${path}.parseFunction`, "parse") }] : [];
+    const parseFunctionPart = (m, path) => m.parseFunction === undefined ? []
+      : [ws(", "), t("tok-prop", "parseFunction"), ws(" = "), ...q(`${path}.parseFunction`)];
+    block("typeMappings", (m, path) => [...q(`${path}.sqlType`), ws(", "), t("tok-prop", "clazz"), ws(" = "),
+      ...q(`${path}.clazz`), ...parseFunctionPart(m, path)], parseFunctionAdd);
+    block("enumMappings", (m, path) => [t("tok-prop", "sqlType"), ws(" = "), ...q(`${path}.sqlType`), ws(", "),
+      t("tok-prop", "clazz"), ws(" = "), ...q(`${path}.clazz`)]);
+    block("typeOverwrites", (m, path) => [...q(`${path}.sqlColumn`), ws(", "), t("tok-prop", "clazz"), ws(" = "),
+      ...q(`${path}.clazz`), ...parseFunctionPart(m, path)], parseFunctionAdd);
+    block("columnTypeMappings", (m, path) => [t("tok-prop", "sqlType"), ws(" = "), ...q(`${path}.sqlType`), ws(", "),
+      t("tok-prop", "columnTypeClass"), ws(" = "), ...q(`${path}.columnTypeClass`), ws(", "),
+      t("tok-prop", "valueClass"), ws(" = "), ...q(`${path}.valueClass`)]);
+    addLine(2, ["typeMappings", "enumMappings", "typeOverwrites", "columnTypeMappings"]
+      .filter(list => !db[list].length)
+      .map(list => ({ label: `${list} { … }`, apply: () => push(`db.${list}`, suggest(list)) })));
+    line(1, [ws("}")]);
+    line(1, [t("tok-fn", "packageName"), ws("("), ...q("packageName"), ws(")")]);
+    line(1, [t("tok-fn", "specFilePath"), ws("("), lit("$projectDir/src/main/resources/pgen-spec.json"), ws(")"),
+      com("pgen-spec.json on the right")], { fixed: true });
+    line(1, [choice("connectionType", ["JDBC", "R2DBC"], v => v === "JDBC" ? "setConnectionTypeJdbc" : "setConnectionTypeR2dbc"),
+      ws("()"), com("click to switch")]);
+    line(1, [choice("uuidType", ["KOTLIN", "JAVA"], v => v === "KOTLIN" ? "useKotlinUuidType" : "useJavaUuidType"),
+      ws("()"), com(o.uuidType === "KOTLIN" ? "kotlin.uuid.Uuid" : "java.util.UUID")]);
+    line(0, [ws("}")]);
+    return L;
+  }
+
+  const INDENT = "    ";
+  function partText(p) {
+    if (p.str) return get(p.str);
+    if (p.choice) return p.show(get(p.choice));
+    return p.text;
+  }
+
+  /** The pgen {} block as Kotlin, without the "+" lines and the plugins context line. */
+  function dslText() {
+    return dslLines()
+      .filter(l => !l.context && !l.add)
+      .map(l => INDENT.repeat(l.indent) + l.parts.filter(p => p.cls !== "tok-com" && !p.ui && !p.addItems).map(partText).join(""))
+      .join("\n") + "\n";
+  }
+
+  function closeMenu() { document.querySelector(".add-menu")?.remove(); }
+  document.addEventListener("click", e => { if (!e.target.closest(".add-menu, .add")) closeMenu(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") { closeMenu(); toggleMore(false); } });
+
+  function openMenu(button, items) {
+    closeMenu();
+    toggleMore(false);
+    const menu = Object.assign(document.createElement("div"), { className: "add-menu" });
+    menu.append(...items.map(item => {
+      const b = Object.assign(document.createElement("button"), { textContent: item.label });
+      if (item.hint) b.append(Object.assign(document.createElement("span"), { className: "hint", textContent: item.hint }));
+      b.onclick = () => { closeMenu(); item.apply(); };
+      return b;
+    }));
+    document.body.append(menu);
+    const r = button.getBoundingClientRect();
+    menu.style.left = `${r.left}px`;
+    const below = r.bottom + 4;
+    menu.style.top = below + menu.offsetHeight > innerHeight ? `${Math.max(4, r.top - menu.offsetHeight - 4)}px` : `${below}px`;
+    menu.querySelector("button")?.focus();
+  }
+
+  /** A list setting whose last entry is removed is set to [], so that it doesn't get its default again. */
+  const removeAt = path => {
+    const keys = path.split(".");
+    if (keys.length === 2 && LISTS.includes(keys[1])) set(path, []); else unset(path);
+  };
+
+  function renderDsl() {
+    const el = $("dsl");
+    // keep the input being edited focused, with its cursor where it was
+    const active = document.activeElement;
+    const focused = active?.dataset?.path;
+    const selection = focused ? [active.selectionStart, active.selectionEnd] : null;
+    el.replaceChildren(...dslLines().map(l => {
+      const row = document.createElement("div");
+      row.className = "line" + (l.context ? " context" : "") + (l.fixed ? " fixed" : "") + (l.add ? " add-line" : "");
+      const gutter = document.createElement("span");
+      gutter.className = "gutter";
+      if (l.remove) {
+        const x = Object.assign(document.createElement("button"), { className: "remove", textContent: "×", title: "Remove" });
+        x.onclick = () => removeAt(l.remove);
+        gutter.append(x);
+      }
+      const code = document.createElement("span");
+      code.className = "code";
+      code.append(Object.assign(document.createElement("span"), { className: "indent", textContent: INDENT.repeat(l.indent) }));
+      if (l.add) {
+        const b = Object.assign(document.createElement("button"), { className: "add", textContent: "+",
+          title: "Add: " + l.add.map(i => i.label).join(", ") });
+        b.onclick = e => { e.stopPropagation(); document.querySelector(".add-menu") ? closeMenu() : openMenu(b, l.add); };
+        code.append(b);
+      }
+      for (const p of l.parts) {
+        if (p.choice) {
+          const b = Object.assign(document.createElement("button"), { className: "ctl " + p.cls,
+            textContent: partText(p), title: "Click to change" });
+          b.onclick = () => set(p.choice, p.values[(p.values.indexOf(get(p.choice)) + 1) % p.values.length]);
+          code.append(b);
+        } else if (p.addItems) {
+          const b = Object.assign(document.createElement("button"), { className: "add", textContent: "+",
+            title: "Add: " + p.addItems.map(i => i.label).join(", ") });
+          b.onclick = e => { e.stopPropagation(); document.querySelector(".add-menu") ? closeMenu() : openMenu(b, p.addItems); };
+          code.append(b);
+        } else if (p.str) {
+          const input = Object.assign(document.createElement("input"), { className: "ctl tok-str", value: get(p.str), spellcheck: false });
+          input.dataset.path = p.str;
+          const fit = () => input.style.width = `${Math.max(1, input.value.length)}ch`;
+          fit();
+          // a cleared schema of addSchemas(…) is removed
+          const apply = () => {
+            clearTimeout(input.timer);
+            pendingInputs.delete(apply);
+            input.value === "" && /^db\.schemas\.\d+$/.test(p.str) ? unset(p.str) : set(p.str, input.value);
+          };
+          input.oninput = () => { fit(); clearTimeout(input.timer); pendingInputs.add(apply); input.timer = setTimeout(apply, 400); };
+          code.append(input);
+        } else {
+          code.append(Object.assign(document.createElement("span"), { className: p.cls, textContent: p.text }));
+        }
+      }
+      row.append(gutter, code);
+      return row;
+    }));
+    if (focused) {
+      const input = el.querySelector(`input[data-path="${focused}"]`);
+      if (input) {
+        input.focus();
+        const [start, end] = selection.map(i => Math.min(i ?? input.value.length, input.value.length));
+        input.setSelectionRange(start, end);
+      }
+    }
+  }
+
+  /** Text field edits not yet in the options: they're applied 400 ms after the last keystroke. */
+  const pendingInputs = new Set();
+  /** Applies them now, e.g. before the options are copied. */
+  const applyPendingInputs = () => [...pendingInputs].forEach(apply => apply());
+
+  // Not async on purpose: Safari copies only when the write starts right in the click, before any await.
+  function copyText(text) {
+    const viaTextarea = () => {
+      // e.g. a page opened from http://localhost in a browser that only allows the clipboard API on https
+      const area = Object.assign(document.createElement("textarea"), { value: text });
+      area.style.position = "fixed"; area.style.opacity = "0";
+      document.body.append(area);
+      area.select();
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (_) {}
+      area.remove();
+      return ok;
+    };
+    if (!navigator.clipboard?.writeText) return Promise.resolve(viaTextarea());
+    return navigator.clipboard.writeText(text).then(() => true, viaTextarea);
+  }
+
+  $("copy").onclick = async e => {
+    e.preventDefault(); // inside the summary: don't collapse the panel
+    applyPendingInputs();
+    const ok = await copyText(dslText());
+    $("copied").textContent = ok ? "copied" : "copy failed";
+    setTimeout(() => $("copied").textContent = "", 1500);
+  };
+
+  const SPEC_FILE = "pgen-spec.json";
+  const modeOf = path => path.endsWith(".json") ? "application/json" : path.endsWith(".yaml") ? "text/plain" : "text/x-kotlin";
+  function select(path) {
+    selected = path;
+    codeView.setOption("mode", modeOf(path ?? ""));
+    codeView.setValue(files[path] ?? "");
+    codeView.scrollTo(0, 0);
+    $("file-title").textContent = path ? path.split("/").pop() : "Generated Kotlin";
+    document.querySelectorAll(".files button").forEach(b => b.classList.toggle("active", b.dataset.path === path));
+    $("file-select").value = path ?? "";
+  }
+
+  /** The directory of a file, as its package; the spec has none. */
+  const dirOf = path => path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+  const dirLabel = dir => dir ? dir.replaceAll("/", ".") : "spec";
+  function renderFiles() {
+    const byDir = new Map();
+    for (const path of Object.keys(files)) {
+      const dir = dirOf(path);
+      if (!byDir.has(dir)) byDir.set(dir, []);
+      byDir.get(dir).push(path);
+    }
+    const nodes = [];
+    for (const [dir, paths] of byDir) {
+      nodes.push(Object.assign(document.createElement("div"), { className: "dir", textContent: dirLabel(dir) }));
+      for (const path of paths) {
+        const b = Object.assign(document.createElement("button"), { textContent: path.split("/").pop(), title: path });
+        b.dataset.path = path;
+        b.onclick = () => select(path);
+        nodes.push(b);
+      }
+    }
+    if (!nodes.length) nodes.push(Object.assign(document.createElement("div"), { className: "empty", textContent: "No files generated." }));
+    $("files").replaceChildren(...nodes);
+    // the same list as a dropdown, for narrow screens
+    $("file-select").replaceChildren(...[...byDir].map(([dir, paths]) => {
+      const group = Object.assign(document.createElement("optgroup"), { label: dirLabel(dir) });
+      group.append(...paths.map(path => new Option(path.split("/").pop(), path)));
+      return group;
+    }));
+    if (!byDir.size) $("file-select").append(new Option("No files generated.", ""));
+  }
+  $("file-select").onchange = e => select(e.target.value || null);
+
+  function renderMessages(messages, error) {
+    const items = messages.map(m => Object.assign(document.createElement("li"), { className: m.level, textContent: m.text }));
+    if (error) items.unshift(Object.assign(document.createElement("li"), { className: "FATAL", textContent: error }));
+    $("message-list").replaceChildren(...items);
+    const errors = messages.filter(m => m.level === "ERROR").length + (error ? 1 : 0);
+    const warnings = messages.filter(m => m.level === "WARN").length;
+    $("counts").replaceChildren(
+      ...(errors ? [Object.assign(document.createElement("span"), { className: "count err", textContent: `${errors} error${errors > 1 ? "s" : ""}` })] : []),
+      ...(warnings ? [Object.assign(document.createElement("span"), { className: "count warn", textContent: ` ${warnings} warning${warnings > 1 ? "s" : ""}` })] : []),
+      ...(!errors && !warnings ? [Object.assign(document.createElement("span"), { className: "count ok", textContent: "no problems" })] : []),
+    );
+    const badge = $("badge");
+    badge.textContent = errors || warnings || "";
+    badge.className = "badge" + (errors ? " err" : warnings ? " warn" : "");
+    badge.title = $("counts").textContent;
+  }
+
+  // ---- Narrow screens: tabs for the views, Reset and Share in the ⋯ menu ----
+  const narrow = matchMedia("(max-width: 900px)");
+  const tabs = [...document.querySelectorAll(".tabs button")];
+  function showTab(tab) {
+    document.body.dataset.tab = tab;
+    for (const b of tabs) {
+      b.setAttribute("aria-selected", b.dataset.tab === tab);
+      b.tabIndex = b.dataset.tab === tab ? 0 : -1; // Tab enters the tab bar at the selected tab, arrows move in it
+    }
+    // the panels are <details>: always open as a tab
+    document.querySelectorAll(`details[data-view="${tab}"]`).forEach(d => d.open = true);
+    // an editor that was hidden measures itself again
+    if (tab === "sql") sqlEditors[sqlTab].refresh();
+    if (tab === "code") codeView.refresh();
+  }
+  for (const b of tabs) b.onclick = () => showTab(b.dataset.tab);
+  $("tabs").addEventListener("keydown", e => {
+    const i = tabs.indexOf(document.activeElement);
+    const next = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (i < 0 || next === undefined) return;
+    e.preventDefault();
+    const b = tabs[(next + tabs.length) % tabs.length];
+    showTab(b.dataset.tab);
+    b.focus();
+  });
+  for (const view of document.querySelectorAll("[data-view]")) {
+    view.setAttribute("role", "tabpanel");
+    if (view.id) view.setAttribute("aria-labelledby", `tab-${view.dataset.view}`);
+  }
+  for (const b of tabs) b.id = `tab-${b.dataset.tab}`;
+  showTab("sql");
+  // a tab's panel can't be collapsed
+  document.querySelectorAll("details[data-view] > summary").forEach(s => s.addEventListener("click", e => {
+    if (narrow.matches) e.preventDefault();
+  }));
+  // e.g. rotating a tablet: from wide to narrow the selected tab's panel opens again (it may have been collapsed),
+  // from narrow to wide every editor is visible again
+  narrow.addEventListener("change", () => {
+    if (narrow.matches) showTab(document.body.dataset.tab);
+    sqlEditors[sqlTab].refresh();
+    codeView.refresh();
+    toggleMore(false);
+  });
+
+  function toggleMore(open) {
+    const actions = $("actions");
+    // focus on Reset or Share would stay on a hidden button
+    if (!open && narrow.matches && actions.classList.contains("open") && actions.contains(document.activeElement)) $("more").focus();
+    actions.classList.toggle("open", open);
+    $("more").setAttribute("aria-expanded", open);
+  }
+  $("more").onclick = e => { e.stopPropagation(); closeMenu(); toggleMore(!$("actions").classList.contains("open")); };
+  document.addEventListener("click", e => { if (!e.target.closest("#actions")) toggleMore(false); });
+  $("reset").addEventListener("click", () => toggleMore(false));
+
+  /** In the header, and on narrow screens in the Kotlin tab. */
+  function setStatus(text, error = false) {
+    document.querySelectorAll(".status").forEach(s => { s.textContent = text; s.classList.toggle("error", error); });
+  }
+
+  // ---- PostgreSQL in the page: PGlite ----
+  // One database, emptied before each run. It is created again with other extensions when schema.sql asks for
+  // extensions it wasn't created with: PGlite loads extensions only when it starts.
+  const CONTRIB = new Set(["amcheck", "auto_explain", "bloom", "btree_gin", "btree_gist", "citext", "cube", "dict_int",
+    "dict_xsyn", "earthdistance", "file_fdw", "fuzzystrmatch", "hstore", "intarray", "isn", "lo", "ltree", "moddatetime",
+    "pageinspect", "pg_buffercache", "pg_freespacemap", "pg_stat_statements", "pg_surgery", "pg_trgm", "pg_visibility",
+    "pg_walinspect", "pgcrypto", "seg", "tablefunc", "tcn", "tsm_system_rows", "tsm_system_time", "unaccent", "uuid_ossp"]);
+  /** The extensions of `create extension` in the SQL that PGlite has, by their module name. */
+  function extensionsOf(sql) {
+    const names = new Set();
+    for (const m of sql.matchAll(/create\s+extension\s+(?:if\s+not\s+exists\s+)?(?:"([^"]+)"|([\w-]+))/gi))
+      names.add((m[1] ?? m[2]).toLowerCase().replaceAll("-", "_"));
+    return [...names].filter(n => n === "vector" || CONTRIB.has(n)).sort();
+  }
+  async function loadExtension(name) {
+    if (name === "vector") return (await import("./vendor/pglite-pgvector/index.js")).vector;
+    return (await import(`./vendor/pglite/contrib/${name}.js`))[name];
+  }
+
+  // Drops everything a schema.sql can create, and the session's prepared statements, temporary tables and settings.
+  const RESET_SQL = `DO $$ DECLARE r record; BEGIN
+    FOR r IN SELECT nspname FROM pg_namespace WHERE nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+        AND nspname NOT LIKE 'pg_temp_%' AND nspname NOT LIKE 'pg_toast_temp_%' LOOP
+      EXECUTE format('DROP SCHEMA %I CASCADE', r.nspname);
+    END LOOP;
+  END $$;
+  CREATE SCHEMA public;`;
+
+  let pglite = null; // {db, extensions}
+  async function database(extensions) {
+    const key = extensions.join(",");
+    if (pglite?.extensions === key) return pglite.db;
+    const previous = pglite;
+    pglite = null;
+    await previous?.db.close().catch(() => {});
+    const { PGlite } = await import("./vendor/pglite/index.js");
+    const loaded = Object.fromEntries(await Promise.all(extensions.map(async n => [n, await loadExtension(n)])));
+    const db = await PGlite.create({ extensions: loaded });
+    pglite = { db, extensions: key };
+    return db;
+  }
+
+  /** For the generator (see playground.Pglite): runs SQL in the current database, rows as JSON. */
+  let currentDb = null;
+  globalThis.pgenSql = async (kind, sql) => {
+    if (kind === "exec") {
+      await currentDb.exec(sql);
+      return "[]";
+    }
+    const result = await currentDb.query(sql);
+    return JSON.stringify(result.rows, (_, v) => typeof v === "bigint" ? v.toString() : v);
+  };
+
+  /** Where PostgreSQL's error position (1-based, in characters) is in the SQL: "line 3, column 7". */
+  function locate(sql, position) {
+    const before = sql.slice(0, position - 1).split("\n");
+    return { line: before.length - 1, ch: before.at(-1).length };
+  }
+  let errorMark = null;
+  function markError(editor, sql, error) {
+    if (!error.position) return "";
+    const { line, ch } = locate(sql, Number(error.position));
+    errorMark = { editor, line: editor.addLineClass(line, "background", "error-line") };
+    return ` (line ${line + 1}, column ${ch + 1})`;
+  }
+  function clearErrorMark() {
+    if (errorMark) errorMark.editor.removeLineClass(errorMark.line, "background", "error-line");
+    errorMark = null;
+  }
+  const sqlErrorText = error => [error.message, error.detail && `DETAIL: ${error.detail}`, error.hint && `HINT: ${error.hint}`]
+    .filter(Boolean).join("\n");
+
+  /** Runs schema.sql in a fresh database, then the generator, which reads the spec from it. */
+  async function generateOnce() {
+    const schema = schemaEditor.getValue();
+    const queries = queriesEditor.getValue();
+    const opts = JSON.stringify(options);
+    if (!pglite) setStatus("Starting PostgreSQL…");
+    try {
+      currentDb = await database(extensionsOf(schema));
+      await currentDb.exec(RESET_SQL);
+      await currentDb.exec("DISCARD ALL");
+    } catch (e) {
+      pglite = null; // e.g. PGlite crashed: start a new one next time
+      throw new Error(`PostgreSQL (PGlite) failed: ${e.message ?? e}`);
+    }
+    setStatus("Generating…");
+    const start = performance.now();
+    clearErrorMark();
+    try {
+      await currentDb.exec(schema);
+    } catch (e) {
+      const at = markError(schemaEditor, schema, e);
+      let text = `schema.sql${at}: ${sqlErrorText(e)}`;
+      if (/extension ".*" is not available/.test(e.message ?? ""))
+        text += "\nPGlite has these extensions: vector, " + [...CONTRIB].join(", ");
+      return { result: { spec: null, files: {}, messages: [], error: text }, ms: performance.now() - start };
+    }
+    const result = JSON.parse(await new Promise(resolve => generate(queries, opts, resolve)));
+    return { result, ms: performance.now() - start };
+  }
+
+  // One run at a time: an edit during a run starts another one after it.
+  let running = false, runAgain = false;
+  async function run() {
+    if (running) { runAgain = true; return; }
+    running = true;
+    try {
+      do {
+        runAgain = false;
+        let result, ms = 0;
+        try {
+          ({ result, ms } = await generateOnce());
+        } catch (e) {
+          result = { spec: null, files: {}, messages: [], error: e.message ?? String(e) };
+        }
+        if (result.spec) lastSpec = JSON.parse(result.spec);
+        files = result.spec ? { [SPEC_FILE]: result.spec, ...result.files } : result.files;
+        renderFiles();
+        const paths = Object.keys(files);
+        // the first Kotlin file, not the spec, unless the spec was selected
+        select(paths.includes(selected) ? selected : paths.find(p => p !== SPEC_FILE) ?? paths[0] ?? null);
+        renderMessages(result.messages, result.error);
+        if (linkError) {
+          $("message-list").prepend(Object.assign(document.createElement("li"), { className: "WARN", textContent: linkError }));
+          linkError = null;
+        }
+        const kotlinFiles = paths.filter(p => p.endsWith(".kt")).length;
+        if (result.error) setStatus("Generation failed", true);
+        else setStatus(`${kotlinFiles} files in ${Math.round(ms)} ms`);
+      } while (runAgain);
+    } finally {
+      running = false;
+    }
+  }
+
+  let timer;
+  for (const editor of [schemaEditor, queriesEditor]) {
+    editor.on("change", () => {
+      scheduleUrlUpdate();
+      if (!$("auto").checked) return;
+      clearTimeout(timer);
+      timer = setTimeout(run, 600);
+    });
+    editor.setOption("extraKeys", { ...editor.getOption("extraKeys"), "Cmd-Enter": run, "Ctrl-Enter": run });
+  }
+  // statements { … } is shown while queries.sql has queries
+  let hadQueries = !!queriesEditor.getValue().trim();
+  queriesEditor.on("change", () => {
+    const hasQueries = !!queriesEditor.getValue().trim();
+    if (hasQueries !== hadQueries) renderDsl();
+    hadQueries = hasQueries;
+  });
+  $("run").onclick = run;
+  // The examples as the page defines them; the textareas' values may be ones the browser restored.
+  const DEFAULT_SCHEMA = $("schema").defaultValue;
+  const DEFAULT_QUERIES = $("queries").defaultValue;
+  $("reset").onclick = () => {
+    try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+    options = structuredClone(DEFAULT_OPTIONS);
+    selected = null;
+    applySql(DEFAULT_SCHEMA, DEFAULT_QUERIES);
+    scheduleUrlUpdate();
+    renderDsl();
+    run();
+  };
+
+  function applySql(schema, queries) {
+    schemaEditor.setValue(schema);
+    queriesEditor.setValue(queries);
+    clearTimeout(timer); // from the change events of setValue: run() follows anyway
+  }
+
+  // ---- The SQL and the options in the URL ----
+  // The fragment #code=… holds {schema?, queries?, options?} (each only when it differs from the default) as JSON,
+  // deflate-compressed and base64url-encoded. A fragment never reaches the server and has no practical length limit.
+  // The URL follows every edit, so a reload keeps the state and the address bar is always a share link.
+  const toBase64Url = bytes => {
+    let s = "";
+    for (const b of bytes) s += String.fromCharCode(b);
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  };
+  const fromBase64Url = code => Uint8Array.from(atob(code.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+  const pipe = (data, transform) => new Response(new Blob([data]).stream().pipeThrough(transform));
+
+  async function encodeState(state) {
+    return toBase64Url(new Uint8Array(await pipe(JSON.stringify(state), new CompressionStream("deflate-raw")).arrayBuffer()));
+  }
+  async function decodeState(code) {
+    return JSON.parse(await pipe(fromBase64Url(code), new DecompressionStream("deflate-raw")).text());
+  }
+
+  async function shareUrl() {
+    const state = {};
+    const schema = schemaEditor.getValue();
+    const queries = queriesEditor.getValue();
+    if (schema !== DEFAULT_SCHEMA) state.schema = schema;
+    if (queries !== DEFAULT_QUERIES) state.queries = queries;
+    if (JSON.stringify(options) !== JSON.stringify(DEFAULT_OPTIONS)) state.options = options;
+    const url = new URL(location.href);
+    url.hash = Object.keys(state).length ? "code=" + await encodeState(state) : "";
+    return url.href;
+  }
+
+  let urlTimer, urlVersion = 0, urlPending = false;
+  function scheduleUrlUpdate() {
+    urlPending = true;
+    clearTimeout(urlTimer);
+    urlTimer = setTimeout(() => updateUrl().catch(() => {}), 300);
+  }
+  async function updateUrl() {
+    clearTimeout(urlTimer);
+    const version = ++urlVersion;
+    const href = await shareUrl();
+    // an older, slower encoding must not overwrite a newer one
+    if (version === urlVersion) {
+      if (href !== location.href) history.replaceState(history.state, "", href);
+      urlPending = false;
+    }
+    return href;
+  }
+
+  /**
+   * Saved or linked options with their defaults, if the page can show them: they may come from an older or newer
+   * playground, or from a link edited by hand. Throws if they can't be shown.
+   */
+  function usableOptions(saved) {
+    if (typeof saved !== "object" || saved === null || Array.isArray(saved)) throw new Error("not an object");
+    const o = withDefaults(saved);
+    for (const key of LISTS)
+      if (!Array.isArray(o.db[key]) || o.db[key].some(m => key === "schemas" ? typeof m !== "string" : typeof m !== "object" || m === null))
+        throw new Error(`db.${key} is not a list`);
+    const previous = options;
+    options = o;
+    try { dslText(); } finally { options = previous; } // what renderDsl needs, without touching the page
+    return o;
+  }
+  function savedOptions() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      if (saved) return usableOptions(saved);
+    } catch (_) {}
+    return structuredClone(DEFAULT_OPTIONS);
+  }
+
+  function applyState(newOptions, schema, queries) {
+    options = newOptions;
+    selected = null;
+    applySql(schema, queries);
+  }
+
+  let linkError = null;
+  /**
+   * Shows the state of the URL's #code=… link; options from a link win over the saved ones. Without a link the page
+   * keeps its state at the start, and goes back to the saved options and the examples later (e.g. on Back).
+   * Afterwards the URL matches the page, also when the link was broken.
+   */
+  async function loadFromUrl(initial) {
+    // an encoding of the state before must not overwrite the new URL
+    urlVersion++;
+    clearTimeout(urlTimer);
+    const code = new URLSearchParams(location.hash.slice(1)).get("code");
+    if (code) {
+      try {
+        const state = await decodeState(code);
+        applyState(usableOptions(state.options ?? {}),
+          typeof state.schema === "string" ? state.schema : DEFAULT_SCHEMA,
+          typeof state.queries === "string" ? state.queries : DEFAULT_QUERIES);
+        clearTimeout(urlTimer); // the URL is the link that was just loaded
+        urlPending = false;
+        return;
+      } catch (_) {
+        linkError = "This link's SQL and options could not be read: the link may be cut off.";
+      }
+    } else if (!initial) {
+      applyState(savedOptions(), DEFAULT_SCHEMA, DEFAULT_QUERIES);
+    }
+    // e.g. saved options, SQL the browser restored, or instead of a broken link
+    await updateUrl().catch(() => {});
+  }
+  // a link pasted into the address bar of an open playground, or Back, only changes the fragment
+  addEventListener("hashchange", async () => {
+    await loadFromUrl(false);
+    renderDsl();
+    run();
+  });
+
+  $("share").onclick = async () => {
+    applyPendingInputs();
+    // The URL is the share link once it caught up with the last edit, which takes about 300 ms: then copy it
+    // right in the click. A click right after an edit has to wait for the encoding, which Safari may refuse.
+    let ok;
+    try {
+      ok = await (urlPending ? updateUrl().then(copyText) : copyText(location.href));
+    } catch (_) {
+      ok = false; // e.g. a browser without CompressionStream
+    }
+    $("share").textContent = ok ? "Link copied" : "Copy failed";
+    setTimeout(() => $("share").textContent = "Share", 1500);
+  };
+
+  (async () => {
+    options = savedOptions();
+    await loadFromUrl(true);
+    $("run").disabled = false;
+    renderDsl();
+    run();
+  })();
+</script>
+</body>
+</html>
