@@ -252,13 +252,15 @@ create table orders
 
 -- name: findOrdersOfUser :many
 SELECT o.id,
+       o.status,
        o.total_cents,
        o.placed_at,
        p.name AS /*nonnull*/ product_name
 FROM orders AS o
          JOIN products AS p ON p.id = o.product_id
 WHERE o.user_id = /*$userId*/'00000000-0000-0000-0000-000000000000'
-  AND p.sku LIKE /*$skuPattern*/'%';
+  AND p.sku LIKE /*$skuPattern*/'%'
+  AND o.total_cents >= /*$minTotalCents*/0;
 
 -- name: countUsers :one
 SELECT count(*) AS /*nonnull*/ count
