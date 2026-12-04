@@ -46,7 +46,7 @@ your `build.gradle.kts`.
 ```kotlin
 plugins {
     alias(libs.plugins.kotlinJvm)
-    id("de.quati.pgen") version "0.52.1"
+    id("de.quati.pgen") version "0.53.0"
 }
 ```
 
@@ -185,7 +185,7 @@ Below is a reference set you can adapt to your project:
 
 ```kotlin
 dependencies {
-    implementation("de.quati.pgen:r2dbc:0.52.1")
+    implementation("de.quati.pgen:r2dbc:0.53.0")
 
     // Exposed core modules
     val exposedVersion = "1.0.0-rc-4"

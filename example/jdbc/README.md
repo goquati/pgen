@@ -28,7 +28,7 @@ The pgen Gradle plugin is configured in [build.gradle.kts](./build.gradle.kts) o
 ```
 plugins {
     kotlin("jvm") version "2.2.0"
-    id("de.quati.pgen") version "0.52.1"
+    id("de.quati.pgen") version "0.53.0"
 }
 
 pgen {
