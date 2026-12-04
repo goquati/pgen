@@ -17,6 +17,7 @@ import de.quati.pgen.wal.pgenWalListener
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.flow.takeWhile
@@ -37,6 +38,8 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.toJavaInstant
+
+private const val STOP_MSG_PREFIX = "foobar"
 
 class WalTest {
     private val d1 = DomainTestTable.Entity(
@@ -101,7 +104,7 @@ class WalTest {
     }
 
     private suspend fun R2dbcDatabase.sendStopMessage(msg: String) = suspendTransaction {
-        emitLogicalPgMessage(transactional = true, prefix = "foobar", message = msg, flush = true)
+        emitLogicalPgMessage(transactional = true, prefix = STOP_MSG_PREFIX, message = msg, flush = true)
     }
 
     private suspend fun R2dbcDatabase.exampleChanges() = suspendTransaction {
@@ -153,6 +156,10 @@ class WalTest {
                 this@testCollect.flow
                     .onSubscription { readyFlag.markReady() }
                     .takeWhile { (it as? WalEvent.Message)?.content != stopMsg }
+                    // The commit of a stop message's transaction may not be acknowledged yet when the
+                    // listener is stopped, so the stop message of a previous run can be redelivered
+                    // (at-least-once delivery). Ignore those, only the change events matter.
+                    .filterNot { it is WalEvent.Message && it.prefix == STOP_MSG_PREFIX }
                     .map {
                         (it as? WalEvent.Change<*>)
                             ?: error("Expected WalEvent.Change, got $it")
