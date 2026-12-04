@@ -5,9 +5,6 @@ import de.quati.pgen.plugin.intern.model.spec.PgenSpec
 import de.quati.pgen.plugin.intern.codegen.CodeGenContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
-import java.nio.file.Path
-import kotlin.io.path.notExists
-import kotlin.io.path.readText
 
 private val kotlinJsonMapper
     get() = Json {
@@ -22,21 +19,15 @@ internal fun PgenSpec.encodeToYaml(): String {
     return jsonStr
 }
 
-private fun Path.readPgenSpec(): PgenSpec {
-    if (notExists())
-        error("Pgen spec file does not exist: '$this'")
-    val spec = kotlinJsonMapper.decodeFromString<PgenSpec>(readText())
-    return spec
-}
+internal fun decodePgenSpec(text: String): PgenSpec = kotlinJsonMapper.decodeFromString<PgenSpec>(text)
 
-internal fun Config.forEachCodeGenContext(block: CodeGenContext.() -> Unit) {
-    codeGenContextSequence().forEach { codeGenContext ->
+internal fun Config.forEachCodeGenContext(spec: PgenSpec, block: CodeGenContext.() -> Unit) {
+    codeGenContextSequence(spec).forEach { codeGenContext ->
         codeGenContext.block()
     }
 }
 
-internal fun Config.codeGenContextSequence(): Sequence<CodeGenContext> {
-    val spec = specFilePath.readPgenSpec()
+internal fun Config.codeGenContextSequence(spec: PgenSpec): Sequence<CodeGenContext> {
     val configDbs = this.dbConfigs.associateBy { it.dbName }
     val specDbs = spec.databases.associateBy { it.name }
     require(configDbs.keys == specDbs.keys) {

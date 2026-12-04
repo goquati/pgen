@@ -4,12 +4,18 @@
 [![Gradle Plugin Portal](https://img.shields.io/gradle-plugin-portal/v/de.quati.pgen)](https://plugins.gradle.org/plugin/de.quati.pgen)
 [![Maven Central](https://img.shields.io/maven-central/v/de.quati.pgen/core)](https://central.sonatype.com/namespace/de.quati.pgen)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Playground](https://img.shields.io/badge/try_it-playground-336791)](https://playground.pgen.quati.de)
 
 Build type-safe Kotlin data access from your PostgreSQL schema with a single Gradle plugin.
 
 pgen connects to a PostgreSQL database, introspects the schema, writes a stable JSON specification, and generates Kotlin
 sources for JetBrains Exposed with JDBC or R2DBC. Use it locally against a real DB, then regenerate deterministically
 from the checked-in spec in CI — no database required there.
+
+**Try it in the browser: [playground.pgen.quati.de](https://playground.pgen.quati.de).** Write a schema and named
+queries, set the generator options in a `pgen {}` block, and see the spec and the generated Kotlin. PostgreSQL runs in
+the browser as [PGlite](https://pglite.dev), so the SQL never leaves your machine; *Copy* gives the configuration for
+your `build.gradle.kts`.
 
 ---
 
@@ -128,7 +134,8 @@ src/
 
 ## ⚙️ Configuration overview
 
-Key configuration blocks inside `pgen { … }`:
+Key configuration blocks inside `pgen { … }`. In the [playground](https://playground.pgen.quati.de) you can try them
+on your schema and copy the resulting block.
 
 - `addDb("name") { … }`
     - `connectionConfig { url(..); user(..); password(..) }`
