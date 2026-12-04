@@ -1,0 +1,63 @@
+package foo
+
+import de.quati.kotlin.util.getOrThrow
+import de.quati.pgen.jdbc.util.transaction
+import de.quati.pgen.tests.jdbc.basic.generated.db.foo.countProductsByMinPrice
+import de.quati.pgen.tests.jdbc.basic.generated.db.foo.findProductsByMinPrice
+import de.quati.pgen.tests.jdbc.basic.generated.db.foo.public.Products
+import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+
+/** The named statements of tests/statements/foo.sql. */
+class StatementsTest {
+    @BeforeTest
+    fun cleanUp() {
+        cleanUpAll()
+    }
+
+    private fun createProduct(priceCents: Int, description: String?) {
+        createProductFixture { builder ->
+            builder[Products.priceCents] = priceCents
+            builder[Products.description] = description
+        }.getOrThrow()
+    }
+
+    private fun findProductPrices(minPriceCents: Int, includeWithoutDescription: Boolean, limit: Long) =
+        db.transaction(readOnly = true) {
+            runBlocking {
+                findProductsByMinPrice(
+                    includeWithoutDescription = includeWithoutDescription,
+                    limit = limit,
+                    minPriceCents = minPriceCents,
+                ).toList()
+            }
+        }.map { it.priceCents }
+
+    @Test
+    fun `statement with integer, boolean and bigint parameters`() {
+        createProduct(priceCents = 100, description = null)
+        createProduct(priceCents = 200, description = "b")
+        createProduct(priceCents = 300, description = "c")
+        createProduct(priceCents = 400, description = null)
+
+        findProductPrices(minPriceCents = 150, includeWithoutDescription = true, limit = 10) shouldBe listOf(200, 300, 400)
+        findProductPrices(minPriceCents = 150, includeWithoutDescription = false, limit = 10) shouldBe listOf(200, 300)
+        findProductPrices(minPriceCents = 0, includeWithoutDescription = true, limit = 2) shouldBe listOf(100, 200)
+    }
+
+    @Test
+    fun `statement with cardinality one`() {
+        createProduct(priceCents = 100, description = null)
+        createProduct(priceCents = 200, description = "b")
+        createProduct(priceCents = 300, description = "c")
+
+        fun countProducts(minPriceCents: Int) = db.transaction(readOnly = true) {
+            runBlocking { countProductsByMinPrice(minPriceCents = minPriceCents).productCount }
+        }
+        countProducts(minPriceCents = 150) shouldBe 2L
+        countProducts(minPriceCents = 500) shouldBe 0L
+    }
+}

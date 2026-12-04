@@ -1318,6 +1318,58 @@
             }
           ]
         }
+      ],
+      "statements": [
+        {
+          "name": "countProductsByMinPrice",
+          "cardinality": "ONE",
+          "variables": [
+            "minPriceCents"
+          ],
+          "variableTypes": {
+            "minPriceCents": "int4"
+          },
+          "columns": [
+            {
+              "name": "product_count",
+              "type": "int8",
+              "nullable": true
+            }
+          ],
+          "sql": "SELECT count(*) AS product_count\nFROM products AS p\nWHERE p.price_cents >= ?;"
+        },
+        {
+          "name": "findProductsByMinPrice",
+          "cardinality": "MANY",
+          "variables": [
+            "minPriceCents",
+            "includeWithoutDescription",
+            "limit"
+          ],
+          "variableTypes": {
+            "minPriceCents": "int4",
+            "includeWithoutDescription": "bool",
+            "limit": "int8"
+          },
+          "columns": [
+            {
+              "name": "id",
+              "type": "int4",
+              "nullable": true
+            },
+            {
+              "name": "sku",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "price_cents",
+              "type": "int4",
+              "nullable": true
+            }
+          ],
+          "sql": "SELECT p.id, p.sku, p.price_cents\nFROM products AS p\nWHERE p.price_cents >= ?\n  AND (p.description IS NOT NULL OR ?)\nORDER BY p.price_cents\nLIMIT ?;"
+        }
       ]
     }
   ]

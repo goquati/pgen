@@ -30,14 +30,18 @@ internal class DbServicePostgres(
         val statements = rawStatements.map { raw ->
             val inputTypes = runCatching {
                 execute("PREPARE ${raw.preparedStmt()} AS\n${raw.preparedPsql};")
+                // The internal type names (int4, not integer, the text of a regtype), in the order of the parameters.
                 val result = executeQuery(
                     """
-                    SELECT parameter_types::text[] as types
-                    FROM pg_prepared_statements
-                    WHERE name = '${raw.preparedStmt()}';
+                    SELECT ty.typname AS type_name
+                    FROM pg_catalog.pg_prepared_statements AS ps
+                             CROSS JOIN LATERAL unnest(ps.parameter_types) WITH ORDINALITY AS p(type_oid, idx)
+                             JOIN pg_catalog.pg_type AS ty ON ty.oid = p.type_oid
+                    WHERE ps.name = '${raw.preparedStmt()}'
+                    ORDER BY p.idx;
                     """.trimIndent()
-                ) { rs -> rs.getStringList("types")!!.map { it!! } }
-                    .single().map(Type.Primitive::parse)
+                ) { rs -> rs.getString("type_name")!! }
+                    .map(Type.Primitive::parse)
                 execute("DEALLOCATE ${raw.preparedStmt()};")
                 result
             }.getOrElse { error("Failed to extract input types of statement '${raw.name}': ${it.message}") }

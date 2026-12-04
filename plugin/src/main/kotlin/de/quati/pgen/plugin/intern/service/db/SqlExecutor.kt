@@ -26,9 +26,6 @@ internal interface SqlRow {
 
     /** As in JDBC: `false` for SQL `NULL`. */
     fun getBoolean(name: String): Boolean
-
-    /** The elements of an array column, as text. */
-    fun getStringList(name: String): List<String?>?
 }
 
 internal class JdbcSqlExecutor(connectionConfig: Config.Db.Connection) : SqlExecutor {
@@ -63,8 +60,6 @@ internal class JdbcSqlExecutor(connectionConfig: Config.Db.Connection) : SqlExec
         override fun getString(name: String): String? = rs.getString(name)
         override fun getIntOrNull(name: String): Int? = rs.getInt(name).takeIf { !rs.wasNull() }
         override fun getBoolean(name: String): Boolean = rs.getBoolean(name)
-        override fun getStringList(name: String): List<String?>? =
-            rs.getArray(name)?.let { array -> (array.array as Array<*>).map { it?.toString() } }
     }
 }
 
@@ -94,11 +89,5 @@ internal class MapSqlRow(private val values: Map<String, Any?>) : SqlRow {
         "1", "true", "t", "yes", "y", "on" -> true
         "0", "false", "f", "no", "n", "off" -> false
         else -> error("cannot read column '$name' as boolean: '${getString(name)}'")
-    }
-
-    override fun getStringList(name: String): List<String?>? = when (val v = value(name)) {
-        null -> null
-        is List<*> -> v.map { it?.toString() }
-        else -> error("column '$name' is not an array: '$v'")
     }
 }

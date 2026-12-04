@@ -51,6 +51,9 @@ internal object Poet {
     val flowSingleOrNull = ClassName("kotlinx.coroutines.flow", "singleOrNull")
     val channelFlow = ClassName("kotlinx.coroutines.flow", "channelFlow")
     val flowMap = ClassName("kotlinx.coroutines.flow", "map")
+    val generateFlow = ClassName("kotlinx.coroutines.flow", "flow")
+    val flowEmitAll = ClassName("kotlinx.coroutines.flow", "emitAll")
+    val flowFilterNotNull = ClassName("kotlinx.coroutines.flow", "filterNotNull")
 
     context(c: CodeGenContext)
     private val SchemaName.utilObjectName
@@ -89,7 +92,6 @@ internal object Poet {
 
         val customFunction = packageNameCore.className("CustomFunction")
         val table = packageNameCore.className("Table")
-        val transaction = packageNameCore.className("Transaction")
         val primaryKey = packageNameCore.className("Table", "PrimaryKey")
         val column = packageNameCore.className("Column")
         val alias = packageNameCore.className("Alias")
@@ -125,6 +127,15 @@ internal object Poet {
 
         context(c: CodeGenContext)
         fun query() = getDbPackage().className("Query")
+
+        /** The transaction class of the connection type: only it has `exec` for raw SQL. */
+        context(c: CodeGenContext)
+        fun transaction() = getDbPackage().className(
+            when (c.connectionType) {
+                Config.ConnectionType.JDBC -> "JdbcTransaction"
+                Config.ConnectionType.R2DBC -> "R2dbcTransaction"
+            }
+        )
 
         context(c: CodeGenContext)
         fun transactionFun() = getDbPackage().className(

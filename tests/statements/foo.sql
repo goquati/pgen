@@ -1,0 +1,16 @@
+-- Named statements of the DB "foo" (tests/migration/base), generated as functions in db/foo/Statements.kt.
+
+-- Parameters of type integer, boolean and bigint (#27).
+-- name: findProductsByMinPrice :many
+SELECT p.id, p.sku, p.price_cents
+FROM products AS p
+WHERE p.price_cents >= /*$minPriceCents*/0
+  AND (p.description IS NOT NULL OR /*$includeWithoutDescription*/TRUE)
+ORDER BY p.price_cents
+LIMIT /*$limit*/10;
+
+-- Cardinality :one (a suspend function returning the single row).
+-- name: countProductsByMinPrice :one
+SELECT count(*) AS product_count
+FROM products AS p
+WHERE p.price_cents >= /*$minPriceCents*/0;
