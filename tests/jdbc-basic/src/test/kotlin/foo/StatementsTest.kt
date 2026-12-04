@@ -4,6 +4,7 @@ import de.quati.kotlin.util.getOrThrow
 import de.quati.pgen.jdbc.util.transaction
 import de.quati.pgen.tests.jdbc.basic.generated.db.foo.countProductsByMinPrice
 import de.quati.pgen.tests.jdbc.basic.generated.db.foo.findProductStatuses
+import de.quati.pgen.tests.jdbc.basic.generated.db.foo.findProductStatusesFirst
 import de.quati.pgen.tests.jdbc.basic.generated.db.foo.findProductsByMinPrice
 import de.quati.pgen.tests.jdbc.basic.generated.db.foo.public.OrderStatus
 import de.quati.pgen.tests.jdbc.basic.generated.db.foo.public.ProductType
@@ -81,5 +82,19 @@ class StatementsTest {
             Triple(100, ProductType.B, OrderStatus.PENDING),
             Triple(200, ProductType.C, OrderStatus.PAID),
         )
+    }
+
+    @Test
+    fun `statement result columns in the order of the select`() {
+        createProductFixture { builder ->
+            builder[Products.priceCents] = 100
+            builder[Products.description] = "a"
+            builder[Products.type] = ProductType.B
+            builder[Products.status] = OrderStatus.PAID
+        }.getOrThrow()
+
+        val row = db.transaction(readOnly = true) { runBlocking { findProductStatusesFirst().toList() } }.single()
+        listOf(row.status, row.description, row.priceCents, row.type) shouldBe
+            listOf(OrderStatus.PAID, "a", 100, ProductType.B)
     }
 }

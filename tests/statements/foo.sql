@@ -20,3 +20,9 @@ WHERE p.price_cents >= /*$minPriceCents*/0;
 SELECT p.price_cents, p.type, p.status
 FROM products AS p
 ORDER BY p.price_cents;
+
+-- Result columns keep the order of the SELECT, also with an enum column first.
+-- name: findProductStatusesFirst :many
+SELECT p.status, p.description, p.price_cents, p.type
+FROM products AS p
+ORDER BY p.price_cents;

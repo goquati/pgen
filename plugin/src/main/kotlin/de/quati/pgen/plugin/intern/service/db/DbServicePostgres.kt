@@ -61,7 +61,8 @@ internal class DbServicePostgres(
                 cardinality = raw.cardinality,
                 variables = raw.allVariables,
                 variableTypes = raw.uniqueSortedVariables.zip(inputTypes).toMap(),
-                columns = columns.map { c ->
+                // Sorted as in the SELECT: the generated code reads the result columns by position.
+                columns = columns.sortedBy { it.pos }.map { c ->
                     if (c.name.value in raw.nonNullColumns) c.copy(nullable = false) else c
                 },
                 sql = raw.preparedSql,
