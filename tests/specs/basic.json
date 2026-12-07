@@ -752,6 +752,89 @@
           }
         },
         {
+          "name": "public.ledger_entry",
+          "columns": [
+            {
+              "name": "booked_at",
+              "type": "timestamptz"
+            },
+            {
+              "name": "entry_id",
+              "type": "uuid"
+            }
+          ],
+          "primaryKey": {
+            "name": "ledger_entry_pkey",
+            "columns": [
+              "entry_id",
+              "booked_at"
+            ]
+          }
+        },
+        {
+          "name": "public.ledger_link",
+          "columns": [
+            {
+              "name": "id",
+              "type": "uuid"
+            },
+            {
+              "name": "opened_by_entry_id",
+              "type": "uuid"
+            },
+            {
+              "name": "opened_by_booked",
+              "type": "timestamptz"
+            },
+            {
+              "name": "closed_by_entry_id",
+              "type": "uuid",
+              "nullable": true
+            },
+            {
+              "name": "closed_by_booked",
+              "type": "timestamptz",
+              "nullable": true
+            }
+          ],
+          "primaryKey": {
+            "name": "ledger_link_pkey",
+            "columns": [
+              "id"
+            ]
+          },
+          "foreignKeys": [
+            {
+              "name": "ledger_link_closed_by_fk",
+              "targetTable": "public.ledger_entry",
+              "references": [
+                {
+                  "sourceColumn": "closed_by_entry_id",
+                  "targetColumn": "entry_id"
+                },
+                {
+                  "sourceColumn": "closed_by_booked",
+                  "targetColumn": "booked_at"
+                }
+              ]
+            },
+            {
+              "name": "ledger_link_opened_by_fk",
+              "targetTable": "public.ledger_entry",
+              "references": [
+                {
+                  "sourceColumn": "opened_by_entry_id",
+                  "targetColumn": "entry_id"
+                },
+                {
+                  "sourceColumn": "opened_by_booked",
+                  "targetColumn": "booked_at"
+                }
+              ]
+            }
+          ]
+        },
+        {
           "name": "public.multi_ranges_test_table",
           "columns": [
             {

@@ -305,3 +305,29 @@ create table public.auto_increment_test_table
     id_int  serial    not null,
     id_long bigserial not null
 );
+
+-- ==========================================================
+-- Tables: ledger_entry, ledger_link
+-- Covers: composite foreign keys (two to the same table), whose columns must pair by position: the source columns
+-- sort differently by name than by position, and the target's key is declared in another order than its columns.
+-- ==========================================================
+create table public.ledger_entry
+(
+    booked_at timestamptz not null,
+    entry_id  uuid        not null,
+    primary key (entry_id, booked_at)
+);
+
+create table public.ledger_link
+(
+    id                 uuid        not null primary key,
+    opened_by_entry_id uuid        not null,
+    opened_by_booked   timestamptz not null,
+    closed_by_entry_id uuid,
+    closed_by_booked   timestamptz,
+
+    constraint ledger_link_opened_by_fk foreign key (opened_by_entry_id, opened_by_booked)
+        references public.ledger_entry (entry_id, booked_at),
+    constraint ledger_link_closed_by_fk foreign key (closed_by_entry_id, closed_by_booked)
+        references public.ledger_entry (entry_id, booked_at)
+);
