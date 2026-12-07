@@ -305,3 +305,56 @@ create table public.auto_increment_test_table
     id_int  serial    not null,
     id_long bigserial not null
 );
+
+-- ==========================================================
+-- Tables: ledger_entry, ledger_link
+-- Covers: composite foreign keys (two to the same table), whose columns must pair by position: the source columns
+-- sort differently by name than by position, and the target's key is declared in another order than its columns.
+-- ==========================================================
+create table public.ledger_entry
+(
+    booked_at timestamptz not null,
+    entry_id  uuid        not null,
+    primary key (entry_id, booked_at)
+);
+
+create table public.ledger_link
+(
+    id                 uuid        not null primary key,
+    opened_by_entry_id uuid        not null,
+    opened_by_booked   timestamptz not null,
+    closed_by_entry_id uuid,
+    closed_by_booked   timestamptz,
+
+    constraint ledger_link_opened_by_fk foreign key (opened_by_entry_id, opened_by_booked)
+        references public.ledger_entry (entry_id, booked_at),
+    constraint ledger_link_closed_by_fk foreign key (closed_by_entry_id, closed_by_booked)
+        references public.ledger_entry (entry_id, booked_at)
+);
+
+-- ==========================================================
+-- Tables: partitioned_event (+ partitions), partitioned_event_ref
+-- Covers: a foreign key to a partitioned table, which Postgres copies on the source table once per partition; only
+-- the foreign key to the partitioned table itself is generated.
+-- ==========================================================
+create table public.partitioned_event
+(
+    id         uuid        not null,
+    created_at timestamptz not null,
+    primary key (id, created_at)
+) partition by range (created_at);
+
+create table public.partitioned_event_2025 partition of public.partitioned_event
+    for values from ('2025-01-01') to ('2026-01-01');
+create table public.partitioned_event_2026 partition of public.partitioned_event
+    for values from ('2026-01-01') to ('2027-01-01');
+
+create table public.partitioned_event_ref
+(
+    id               uuid        not null primary key,
+    event_id         uuid        not null,
+    event_created_at timestamptz not null,
+
+    constraint partitioned_event_ref_event_fk foreign key (event_id, event_created_at)
+        references public.partitioned_event (id, created_at)
+);

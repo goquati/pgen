@@ -278,23 +278,34 @@ internal class DbServicePostgres(
         if (filter.isEmpty()) return emptyMap()
         return executeQuery(
             """
-             SELECT 
-                tc.constraint_name as constraint_name,
-                tc.table_schema AS source_schema,
-                tc.table_name AS source_table,
-                kcu.column_name AS source_column,
-                ccu.table_schema AS target_schema,
-                ccu.table_name AS target_table,
-                ccu.column_name AS target_column
-            FROM information_schema.table_constraints AS tc
-            JOIN information_schema.key_column_usage AS kcu
-                ON tc.constraint_name = kcu.constraint_name
-                AND tc.table_schema = kcu.table_schema
-            JOIN information_schema.constraint_column_usage AS ccu
-                ON tc.constraint_name = ccu.constraint_name
-            WHERE tc.constraint_type = 'FOREIGN KEY'
-                AND ${filter.toFilterString(schemaField = "tc.table_schema", tableField = "tc.table_name")}
-                AND ${filter.toFilterString(schemaField = "ccu.table_schema", tableField = "ccu.table_name")};
+            SELECT
+                c.conname AS constraint_name,
+                sn.nspname AS source_schema,
+                st.relname AS source_table,
+                sa.attname AS source_column,
+                tn.nspname AS target_schema,
+                tt.relname AS target_table,
+                ta.attname AS target_column
+            FROM pg_catalog.pg_constraint AS c
+            JOIN pg_catalog.pg_class AS st ON st.oid = c.conrelid
+            JOIN pg_catalog.pg_namespace AS sn ON sn.oid = st.relnamespace
+            JOIN pg_catalog.pg_class AS tt ON tt.oid = c.confrelid
+            JOIN pg_catalog.pg_namespace AS tn ON tn.oid = tt.relnamespace
+            -- conkey and confkey pair the columns by position; information_schema.constraint_column_usage has no
+            -- position, so joining it pairs every source column with every target column of a composite key.
+            CROSS JOIN LATERAL unnest(c.conkey, c.confkey) WITH ORDINALITY AS k(source_attnum, target_attnum, idx)
+            JOIN pg_catalog.pg_attribute AS sa ON sa.attrelid = c.conrelid AND sa.attnum = k.source_attnum
+            JOIN pg_catalog.pg_attribute AS ta ON ta.attrelid = c.confrelid AND ta.attnum = k.target_attnum
+            WHERE c.contype = 'f'
+                -- A foreign key to a partitioned table has a copy on the same source table for each partition; only
+                -- the constraint on the partitioned table itself is the user's.
+                AND NOT EXISTS (
+                    SELECT 1 FROM pg_catalog.pg_constraint AS parent
+                    WHERE parent.oid = c.conparentid AND parent.conrelid = c.conrelid
+                )
+                AND ${filter.toFilterString(schemaField = "sn.nspname", tableField = "st.relname")}
+                AND ${filter.toFilterString(schemaField = "tn.nspname", tableField = "tt.relname")}
+            ORDER BY sn.nspname, st.relname, c.conname, k.idx;
             """
         ) { resultSet ->
             val meta = ForeignKeyMetaData(
