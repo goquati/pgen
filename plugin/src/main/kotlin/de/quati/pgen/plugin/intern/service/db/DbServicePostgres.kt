@@ -297,6 +297,12 @@ internal class DbServicePostgres(
             JOIN pg_catalog.pg_attribute AS sa ON sa.attrelid = c.conrelid AND sa.attnum = k.source_attnum
             JOIN pg_catalog.pg_attribute AS ta ON ta.attrelid = c.confrelid AND ta.attnum = k.target_attnum
             WHERE c.contype = 'f'
+                -- A foreign key to a partitioned table has a copy on the same source table for each partition; only
+                -- the constraint on the partitioned table itself is the user's.
+                AND NOT EXISTS (
+                    SELECT 1 FROM pg_catalog.pg_constraint AS parent
+                    WHERE parent.oid = c.conparentid AND parent.conrelid = c.conrelid
+                )
                 AND ${filter.toFilterString(schemaField = "sn.nspname", tableField = "st.relname")}
                 AND ${filter.toFilterString(schemaField = "tn.nspname", tableField = "tt.relname")}
             ORDER BY sn.nspname, st.relname, c.conname, k.idx;

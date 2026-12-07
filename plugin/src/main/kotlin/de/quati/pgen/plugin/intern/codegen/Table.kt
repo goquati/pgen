@@ -100,8 +100,8 @@ internal fun Table.toTypeSpecInternal() = buildObject(this@toTypeSpecInternal.na
                     foreignKey.targetTable.typeName
                 }.toTypedArray()
                 @Suppress("SpreadOperator") addStatement(
-                    "foreignKey($foreignKeyStrFormat)",
-                    *foreignKeyStrValues,
+                    "foreignKey($foreignKeyStrFormat, name = %S)",
+                    *foreignKeyStrValues, foreignKey.name,
                 )
             }
         }

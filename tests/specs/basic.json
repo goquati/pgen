@@ -989,6 +989,105 @@
           ]
         },
         {
+          "name": "public.partitioned_event",
+          "columns": [
+            {
+              "name": "id",
+              "type": "uuid"
+            },
+            {
+              "name": "created_at",
+              "type": "timestamptz"
+            }
+          ],
+          "primaryKey": {
+            "name": "partitioned_event_pkey",
+            "columns": [
+              "id",
+              "created_at"
+            ]
+          }
+        },
+        {
+          "name": "public.partitioned_event_2025",
+          "columns": [
+            {
+              "name": "id",
+              "type": "uuid"
+            },
+            {
+              "name": "created_at",
+              "type": "timestamptz"
+            }
+          ],
+          "primaryKey": {
+            "name": "partitioned_event_2025_pkey",
+            "columns": [
+              "id",
+              "created_at"
+            ]
+          }
+        },
+        {
+          "name": "public.partitioned_event_2026",
+          "columns": [
+            {
+              "name": "id",
+              "type": "uuid"
+            },
+            {
+              "name": "created_at",
+              "type": "timestamptz"
+            }
+          ],
+          "primaryKey": {
+            "name": "partitioned_event_2026_pkey",
+            "columns": [
+              "id",
+              "created_at"
+            ]
+          }
+        },
+        {
+          "name": "public.partitioned_event_ref",
+          "columns": [
+            {
+              "name": "id",
+              "type": "uuid"
+            },
+            {
+              "name": "event_id",
+              "type": "uuid"
+            },
+            {
+              "name": "event_created_at",
+              "type": "timestamptz"
+            }
+          ],
+          "primaryKey": {
+            "name": "partitioned_event_ref_pkey",
+            "columns": [
+              "id"
+            ]
+          },
+          "foreignKeys": [
+            {
+              "name": "partitioned_event_ref_event_fk",
+              "targetTable": "public.partitioned_event",
+              "references": [
+                {
+                  "sourceColumn": "event_id",
+                  "targetColumn": "id"
+                },
+                {
+                  "sourceColumn": "event_created_at",
+                  "targetColumn": "created_at"
+                }
+              ]
+            }
+          ]
+        },
+        {
           "name": "public.products",
           "columns": [
             {
