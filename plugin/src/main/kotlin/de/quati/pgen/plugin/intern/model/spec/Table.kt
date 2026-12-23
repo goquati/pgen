@@ -12,6 +12,8 @@ internal data class Table(
     val uniqueConstraints: List<UniqueConstraint> = emptyList(),
     val checkConstraints: List<CheckConstraint> = emptyList(),
 ) : SqlObject {
+    val writableColumns get() = columns.filter { it.isWritable }
+
     context(_: CodeGenContext)
     val eventColumns
         get() = this@Table.columns.filter { it.type.isSupportedForWalEvents() }

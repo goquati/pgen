@@ -43,8 +43,8 @@ internal data class TableOasData(
                 TableFieldOasData(
                     name = column.prettyName,
                     nullable = column.nullable,
-                    ignoreAtCreate = possibleNames anyIn config.ignoreFieldsAtCreate,
-                    ignoreAtUpdate = possibleNames anyIn config.ignoreFieldsAtUpdate,
+                    ignoreAtCreate = !column.isWritable || possibleNames anyIn config.ignoreFieldsAtCreate,
+                    ignoreAtUpdate = !column.isWritable || possibleNames anyIn config.ignoreFieldsAtUpdate,
                     type = TableFieldTypeOasData.fromData(column.type),
                     sqlData = column,
                 )

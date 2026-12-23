@@ -105,6 +105,7 @@ internal sealed class DbService(
             type = type,
             nullable = isNullable,
             defaultExpr = columnDefault,
+            generated = generated,
         )
     }
 }
