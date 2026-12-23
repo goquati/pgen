@@ -10,54 +10,54 @@ x-postgres-common: &postgres-common
     retries: 30
     start_period: 2s
 
+# PostgreSQL with the wal2json plugin, shared by both WAL profiles. Compose builds the image if it does not exist yet
+# (check.yml keeps it in the GitHub Actions cache), but does not rebuild it: a change to the build needs a new tag.
+x-postgres-wal2json: &postgres-wal2json
+  image: pgen-tests-postgres-wal2json:17.2-1
+  build:
+    dockerfile_inline: |
+      FROM postgres:17.2
+      RUN apt-get update \
+        && apt-get install -y postgresql-17-wal2json \
+        && apt-get clean \
+        && rm -rf /var/lib/apt/lists/*
+
+# The ports (also in ./config) are below 32768: Linux gives the ones from 32768 to 60999 to outgoing connections, so that
+# they can already be in use when a database starts.
 services:
   jdbc-base:
     image: postgres:17.2
     <<: *postgres-common
     ports:
-      - "55030:5432"
+      - "25030:5432"
     profiles: [ jdbc-base ]
   jdbc-base-vector:
     image: pgvector/pgvector:0.8.0-pg17
     <<: *postgres-common
     ports:
-      - "55031:5432"
+      - "25031:5432"
     profiles: [ jdbc-base ]
   jdbc-wal:
-    <<: *postgres-common
+    <<: [ *postgres-common, *postgres-wal2json ]
     ports:
-      - "55032:5432"
+      - "25032:5432"
     profiles: [ jdbc-wal ]
     command: ["postgres", "-c", "wal_level=logical", "-c", "output_plugin_libraries=wal2json"]
-    build:
-      dockerfile_inline: |
-        FROM postgres:17.2
-        RUN apt-get update \
-          && apt-get install -y postgresql-17-wal2json \
-          && apt-get clean \
-          && rm -rf /var/lib/apt/lists/*
   r2dbc-base:
     image: postgres:17.2
     <<: *postgres-common
     ports:
-      - "55130:5432"
+      - "25130:5432"
     profiles: [ r2dbc-base ]
   r2dbc-base-vector:
     image: pgvector/pgvector:0.8.0-pg17
     <<: *postgres-common
     ports:
-      - "55131:5432"
+      - "25131:5432"
     profiles: [ r2dbc-base ]
   r2dbc-wal:
-    <<: *postgres-common
+    <<: [ *postgres-common, *postgres-wal2json ]
     ports:
-      - "55132:5432"
+      - "25132:5432"
     profiles: [ r2dbc-wal ]
     command: ["postgres", "-c", "wal_level=logical", "-c", "output_plugin_libraries=wal2json"]
-    build:
-      dockerfile_inline: |
-        FROM postgres:17.2
-        RUN apt-get update \
-          && apt-get install -y postgresql-17-wal2json \
-          && apt-get clean \
-          && rm -rf /var/lib/apt/lists/*
