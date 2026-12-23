@@ -29,67 +29,13 @@ concurrency:
   group: check-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Each test project runs in its own job, in parallel, next to the playground build. On one runner they would share one Docker Compose project
-# (startDb/stopDb per profile), so they are kept on separate runners instead.
 jobs:
-  # Downloads the dependencies once for all jobs below. Without it, a PR that changes dependencies makes each job
-  # download them itself, again on every re-run, because setup-gradle only writes its cache on the default branch.
-  # The cache is keyed by the build files: as long as they don't change, nothing is downloaded here.
-  dependencies:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    outputs:
-      cache-key: ${{ steps.cache.outputs.cache-primary-key }}
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Look up the dependency cache
-        id: cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.gradle/caches/modules-2
-          key: gradle-modules-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', '**/libs.versions.toml', '**/gradle-wrapper.properties', '!example/**') }}
-          lookup-only: true
-
-      - name: Set up JDK 21
-        if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/setup-java@v6
-        with:
-          java-version: '21'
-          distribution: 'temurin'
-
-      - name: Set up Gradle
-        if: steps.cache.outputs.cache-hit != 'true'
-        uses: gradle/actions/setup-gradle@v6
-
-      - name: Download the dependencies
-        if: steps.cache.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          for build in lib plugin tests playground; do
-            (cd "$build" && ./gradlew -I ../.github/resolve-dependencies.init.gradle.kts resolveDependencies)
-          done
-
-      # An explicit step, because setup-gradle removes files from the Gradle home when the job ends.
-      - name: Save the dependency cache
-        if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.gradle/caches/modules-2
-          key: ${{ steps.cache.outputs.cache-primary-key }}
-
+  # All test projects run in one Gradle build: the dependencies are downloaded and the plugin and libraries compiled
+  # only once. Each project starts its own databases (separate Docker Compose projects and ports).
   tests:
-    needs: dependencies
-    name: tests (${{ matrix.project }})
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        project: [ r2dbc-basic, jdbc-basic, r2dbc-wal, jdbc-wal ]
     steps:
       - uses: actions/checkout@v7
 
@@ -102,27 +48,23 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Restore the dependencies
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.gradle/caches/modules-2
-          key: ${{ needs.dependencies.outputs.cache-key }}
-
-      - name: Check ${{ matrix.project }}
+      - name: Check all test projects
         # --build-cache: later runs take the compiled plugin, libraries and shared code from the cache (restored by
         # setup-gradle) instead of compiling them again. Test results are never cached (see tests/build.gradle.kts).
-        run: cd ./tests && ./gradlew --build-cache :${{ matrix.project }}:check
+        # --continue: a failure in one project does not hide the results of the others.
+        run: >-
+          cd ./tests && ./gradlew --build-cache --parallel --continue
+          :r2dbc-basic:check :jdbc-basic:check :r2dbc-wal:check :jdbc-wal:check
 
-      - name: Upload test report
+      - name: Upload test reports
         if: ${{ failure() }}
         uses: actions/upload-artifact@v7
         with:
-          name: test-report-${{ matrix.project }}
-          path: tests/${{ matrix.project }}/build/reports/tests/test
+          name: test-reports
+          path: tests/*/build/reports/tests/test
 
   # The playground compiles the plugin's generator to JavaScript with TeaVM: a change to the plugin can break it.
   playground:
-    needs: dependencies
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -137,12 +79,6 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
-
-      - name: Restore the dependencies
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.gradle/caches/modules-2
-          key: ${{ needs.dependencies.outputs.cache-key }}
 
       - name: Build the playground
         run: cd ./playground && ./gradlew site
