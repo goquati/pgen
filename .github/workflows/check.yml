@@ -48,6 +48,27 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      # Building the image of the WAL databases installs wal2json with apt-get; it only changes with the Compose file.
+      - name: Restore the WAL database image
+        id: wal-image
+        uses: actions/cache@v6
+        with:
+          path: ~/wal-image.tar
+          key: wal-image-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tests/docker-compose.yaml') }}
+
+      - name: Load the WAL database image
+        if: steps.wal-image.outputs.cache-hit == 'true'
+        run: docker load --input ~/wal-image.tar
+
+      - name: Build the WAL database image
+        if: steps.wal-image.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd ./tests
+          docker compose --profile jdbc-wal build jdbc-wal
+          docker save --output ~/wal-image.tar "$(docker compose --profile jdbc-wal config --images)"
+
       - name: Check all test projects
         # --build-cache: later runs take the compiled plugin, libraries and shared code from the cache (restored by
         # setup-gradle) instead of compiling them again. Test results are never cached (see tests/build.gradle.kts).
