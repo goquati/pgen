@@ -386,8 +386,6 @@ internal class DbServicePostgres(
     }
 
     override fun getEnums(enumNames: Set<SqlObjectName>): List<Enum> {
-        data class EnumField(val order: UInt, val label: String)
-
         val filter = SqlObjectFilter.Objects(enumNames)
         if (filter.isEmpty()) return emptyList()
         val enums = executeQuery(
@@ -395,7 +393,6 @@ internal class DbServicePostgres(
                 SELECT 
                     na.nspname as enum_schema, 
                     ty.typname as enum_name, 
-                    en.enumsortorder as enum_value_order, 
                     en.enumlabel as enum_value_label
                 FROM pg_catalog.pg_type as ty
                 JOIN pg_catalog.pg_namespace as na
@@ -403,26 +400,19 @@ internal class DbServicePostgres(
                 JOIN pg_catalog.pg_enum as en
                     ON en.enumtypid = ty.oid
                 WHERE typcategory = 'E'
-                    AND ${filter.toFilterString(schemaField = "na.nspname", tableField = "ty.typname")};
+                    AND ${filter.toFilterString(schemaField = "na.nspname", tableField = "ty.typname")}
+                -- A float: ALTER TYPE ... ADD VALUE ... BEFORE gives values like 0, -1 or 1.5.
+                ORDER BY na.nspname, ty.typname, en.enumsortorder;
             """
         ) { resultSet ->
             val name = SqlObjectName(
                 schema = SchemaName(resultSet.getString("enum_schema")!!),
                 name = resultSet.getString("enum_name")!!,
             )
-            val field = EnumField(
-                order = resultSet.getInt("enum_value_order").takeIf { it > 0 }!!.toUInt(),
-                label = resultSet.getString("enum_value_label")!!,
-            )
-            name to field
+            name to resultSet.getString("enum_value_label")!!
         }
             .groupBy({ it.first }, { it.second })
-            .map { (name, fields) ->
-                Enum(
-                    name = name,
-                    fields = fields.sortedBy { it.order }.map { it.label },
-                )
-            }
+            .map { (name, labels) -> Enum(name = name, fields = labels) }
         val missingEnums = enumNames - enums.map { it.name }.toSet()
         if (missingEnums.isNotEmpty())
             error("enums not found: $missingEnums")
