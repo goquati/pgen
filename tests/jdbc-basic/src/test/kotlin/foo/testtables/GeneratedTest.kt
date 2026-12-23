@@ -65,8 +65,27 @@ class GeneratedTest {
     }
 
     @Test
+    fun `multi row batch insert can set the identity in some rows only`() {
+        val rows = db.transaction {
+            GeneratedTestTable.batchInsert(
+                data = listOf<Pair<String, Option<Int>>>(
+                    "a" to Option.Undefined, "b" to Option.Some(-7), "c" to Option.Undefined,
+                ),
+                useMultiRowValues = true,
+            ) { (key, id) -> create(key, amount = 1, idByDefault = id) applyTo this }
+                .map(GeneratedTestTable.Entity::create)
+        }
+        rows.map { it.key } shouldBe listOf("a", "b", "c")
+        rows.map { it.idByDefault == -7 } shouldBe listOf(false, true, false)
+    }
+
+    @Test
     fun `table without writable columns`() {
-        GeneratedOnlyTestTable.CreateEntity().toList() shouldBe emptyList()
+        cleanUp(GeneratedOnlyTestTable)
+        db.transaction {
+            GeneratedOnlyTestTable.insertReturning { GeneratedOnlyTestTable.CreateEntity() applyTo it }.single()
+            GeneratedOnlyTestTable.selectAll().count()
+        } shouldBe 1
         GeneratedOnlyTestTable.UpdateEntity().toList() shouldBe emptyList()
     }
 }

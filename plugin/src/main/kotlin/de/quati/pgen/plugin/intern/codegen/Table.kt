@@ -66,7 +66,8 @@ internal fun Table.toTypeSpecInternal() = buildObject(this@toTypeSpecInternal.na
             initializer {
                 add(initializerBlock(column))
                 // DEFAULT is valid SQL for generated columns, too. With a default, Exposed reads the value back after an
-                // insert; it does not for databaseGenerated().
+                // insert; it does not for databaseGenerated(). Do not add that on top: Exposed would no longer split a
+                // batch insert in which only some of the rows set the column.
                 val defaultExpr = column.defaultExpr ?: "DEFAULT".takeIf { column.generated != null }
                 if (defaultExpr != null)
                     add(".defaultExpression(%T(%S))", Poet.Pgen.Core.Util.pgenExpression, defaultExpr)
