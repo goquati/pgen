@@ -48,9 +48,6 @@ tasks.register<JavaExec>("runMain") {
     classpath = sourceSets["main"].runtimeClasspath
     mainClass.set("de.quati.pgen.example.r2dbc.MainKt")
 }
-tasks.compileKotlin {
-    dependsOn("pgenGenerateCode")
-}
 
 pgen {
     addDb("base") {
