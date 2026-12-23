@@ -728,6 +728,62 @@
           }
         },
         {
+          "name": "public.generated_only_test_table",
+          "columns": [
+            {
+              "name": "id",
+              "type": "int8",
+              "generated": "identity_always"
+            }
+          ],
+          "primaryKey": {
+            "name": "generated_only_test_table_pkey",
+            "columns": [
+              "id"
+            ]
+          }
+        },
+        {
+          "name": "public.generated_test_table",
+          "columns": [
+            {
+              "name": "key",
+              "type": "text"
+            },
+            {
+              "name": "id_always",
+              "type": "int8",
+              "generated": "identity_always"
+            },
+            {
+              "name": "id_by_default",
+              "type": "int4",
+              "generated": "identity_by_default"
+            },
+            {
+              "name": "amount",
+              "type": "int4"
+            },
+            {
+              "name": "amount_double",
+              "type": "int4",
+              "generated": "computed"
+            },
+            {
+              "name": "amount_double_nullable",
+              "type": "int4",
+              "nullable": true,
+              "generated": "computed"
+            }
+          ],
+          "primaryKey": {
+            "name": "generated_test_table_pkey",
+            "columns": [
+              "key"
+            ]
+          }
+        },
+        {
           "name": "public.ips_test_table",
           "columns": [
             {

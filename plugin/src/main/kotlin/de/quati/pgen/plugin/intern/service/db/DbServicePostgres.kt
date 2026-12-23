@@ -163,6 +163,8 @@ internal class DbServicePostgres(
                 c.numeric_precision AS numeric_precision,
                 c.numeric_scale AS numeric_scale,
                 c.column_default AS column_default,
+                c.identity_generation AS identity_generation,
+                c.is_generated AS is_generated,
                 ty.typcategory AS type_category,
                 tye.typcategory AS element_type_category
             FROM information_schema.columns AS c
@@ -206,6 +208,8 @@ internal class DbServicePostgres(
                            information_schema._pg_truetypmod(a.*, at.*)
                    )::information_schema.cardinal_number                                 AS numeric_scale,
                    NULL                                                                  AS column_default,
+                   NULL                                                                  AS identity_generation,
+                   'NEVER'                                                               AS is_generated,
                    at.typcategory                                                        AS type_category,
                    ate.typcategory                                                       AS element_type_category
             FROM pg_catalog.pg_type AS t

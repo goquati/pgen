@@ -14,6 +14,7 @@ internal data class ColumnData(
     val columnName: String,
     val isNullable: Boolean,
     val columnDefault: String?,
+    val generated: Column.Generated?,
     val typeData: TypeData,
 ) {
     companion object {
@@ -25,8 +26,19 @@ internal data class ColumnData(
                 columnName = getString("column_name")!!,
                 isNullable = getBoolean("is_nullable"),
                 columnDefault = getString("column_default"),
+                generated = parseGenerated(),
                 typeData = parseTypeData(),
             )
+        }
+
+        private fun SqlRow.parseGenerated(): Column.Generated? = when {
+            getString("is_generated") == "ALWAYS" -> Column.Generated.COMPUTED
+            else -> when (val generation = getString("identity_generation")) {
+                null -> null
+                "ALWAYS" -> Column.Generated.IDENTITY_ALWAYS
+                "BY DEFAULT" -> Column.Generated.IDENTITY_BY_DEFAULT
+                else -> error("unknown identity generation '$generation'")
+            }
         }
     }
 }

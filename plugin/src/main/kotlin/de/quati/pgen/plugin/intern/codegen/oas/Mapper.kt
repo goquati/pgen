@@ -81,7 +81,7 @@ internal fun FileSpec.Builder.addTableMapper(data: TableOasData) {
         }
         addCode {
             add("return %T(\n", dstType)
-            val unsetFieldNames = data.sqlData.columns.map { it.prettyName }.toSet() -
+            val unsetFieldNames = data.sqlData.writableColumns.map { it.prettyName }.toSet() -
                     data.fieldsAtCreate.map { it.name }.toSet()
             unsetFieldNames.forEach { field ->
                 add(
@@ -119,7 +119,7 @@ internal fun FileSpec.Builder.addTableMapper(data: TableOasData) {
         }
         addCode {
             add("return %T(\n", dstType)
-            val unsetFieldNames = data.sqlData.columns.map { it.prettyName }.toSet() -
+            val unsetFieldNames = data.sqlData.writableColumns.map { it.prettyName }.toSet() -
                     data.fieldsAtUpdate.map { it.name }.toSet()
             unsetFieldNames.forEach { field ->
                 add(

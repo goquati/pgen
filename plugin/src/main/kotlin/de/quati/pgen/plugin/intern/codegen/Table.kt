@@ -4,6 +4,7 @@ import com.squareup.kotlinpoet.ClassName
 import com.squareup.kotlinpoet.KModifier
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.STAR
+import com.squareup.kotlinpoet.TypeSpec
 import com.squareup.kotlinpoet.asTypeName
 import de.quati.kotlin.util.poet.dsl.addCode
 import de.quati.kotlin.util.poet.dsl.addCompanionObject
@@ -11,6 +12,7 @@ import de.quati.kotlin.util.poet.dsl.addFunction
 import de.quati.kotlin.util.poet.dsl.addInitializerBlock
 import de.quati.kotlin.util.poet.dsl.addParameter
 import de.quati.kotlin.util.poet.dsl.addProperty
+import de.quati.kotlin.util.poet.dsl.buildClass
 import de.quati.kotlin.util.poet.dsl.buildDataClass
 import de.quati.kotlin.util.poet.dsl.buildObject
 import de.quati.kotlin.util.poet.dsl.getter
@@ -63,8 +65,11 @@ internal fun Table.toTypeSpecInternal() = buildObject(this@toTypeSpecInternal.na
         ) {
             initializer {
                 add(initializerBlock(column))
-                if (column.defaultExpr != null)
-                    add(".defaultExpression(%T(%S))", Poet.Pgen.Core.Util.pgenExpression, column.defaultExpr)
+                // DEFAULT is valid SQL for generated columns, too. With a default, Exposed reads the value back after an
+                // insert; it does not for databaseGenerated().
+                val defaultExpr = column.defaultExpr ?: "DEFAULT".takeIf { column.generated != null }
+                if (defaultExpr != null)
+                    add(".defaultExpression(%T(%S))", Poet.Pgen.Core.Util.pgenExpression, defaultExpr)
                 foreignKeysSingle[column.name]?.also { fKey ->
                     add(
                         ".references(ref = %T.${fKey.reference.targetColumn.pretty}, fkName = %S)",
@@ -344,12 +349,16 @@ private fun Table.toTypeSpecEventEntity() = buildDataClass(this@toTypeSpecEventE
     }
 }
 
+/** A data class needs at least one property: a plain class if the database generates every column of the table. */
+private fun Table.buildWriteEntity(name: String, block: TypeSpec.Builder.() -> Unit): TypeSpec =
+    if (writableColumns.isEmpty()) buildClass(name, block) else buildDataClass(name, block)
+
 context(c: CodeGenContext)
 private fun Table.toTypeSpecUpdateEntity(
-) = buildDataClass(this@toTypeSpecUpdateEntity.updateEntityTypeName.simpleName) {
+) = buildWriteEntity(this@toTypeSpecUpdateEntity.updateEntityTypeName.simpleName) {
     addSuperinterface(Poet.Pgen.Core.columnValueSet)
     primaryConstructor {
-        this@toTypeSpecUpdateEntity.columns.forEach { column ->
+        this@toTypeSpecUpdateEntity.writableColumns.forEach { column ->
             val innerType = column.getColumnTypeName()
             val type = Poet.QuatiUtil.option.parameterizedBy(innerType)
             addParameter(column.prettyName, type)
@@ -364,7 +373,7 @@ private fun Table.toTypeSpecUpdateEntity(
         returns(List::class.asTypeName().parameterizedBy(Poet.Pgen.Core.columnValue.parameterizedBy(STAR)))
         addCode {
             add("return listOfNotNull(\n")
-            this@toTypeSpecUpdateEntity.columns.forEach { column ->
+            this@toTypeSpecUpdateEntity.writableColumns.forEach { column ->
                 add(
                     "  %L.%T()?.let { %T(column = %T.%L, value = it.value) },\n",
                     column.prettyName,
@@ -382,15 +391,15 @@ private fun Table.toTypeSpecUpdateEntity(
 
 context(c: CodeGenContext)
 private fun Table.toTypeSpecCreateEntity(
-) = buildDataClass(this@toTypeSpecCreateEntity.createEntityTypeName.simpleName) {
+) = buildWriteEntity(this@toTypeSpecCreateEntity.createEntityTypeName.simpleName) {
     addSuperinterface(Poet.Pgen.Core.columnValueSet)
     primaryConstructor {
-        this@toTypeSpecCreateEntity.columns.forEach { column ->
+        this@toTypeSpecCreateEntity.writableColumns.forEach { column ->
             val innerType = column.getColumnTypeName()
-            val type = if (column.defaultExpr == null)
-                innerType
-            else
+            val type = if (column.hasDatabaseValue)
                 Poet.QuatiUtil.option.parameterizedBy(innerType)
+            else
+                innerType
             addParameter(column.prettyName, type)
             addProperty(name = column.prettyName, type = type) {
                 initializer(column.prettyName)
@@ -403,8 +412,8 @@ private fun Table.toTypeSpecCreateEntity(
         returns(List::class.asTypeName().parameterizedBy(Poet.Pgen.Core.columnValue.parameterizedBy(STAR)))
         addCode {
             add("return listOfNotNull(\n")
-            this@toTypeSpecCreateEntity.columns.forEach { column ->
-                if (column.defaultExpr == null)
+            this@toTypeSpecCreateEntity.writableColumns.forEach { column ->
+                if (!column.hasDatabaseValue)
                     add(
                         "  %T(column = %T.%L, value =%L),\n",
                         Poet.Pgen.Core.columnValue,
