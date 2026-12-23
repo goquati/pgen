@@ -41,70 +41,114 @@ your `build.gradle.kts`.
 
 ## 🚀 Quick Start
 
-### 1) Apply the plugin
+A complete project for one database, with Flyway and R2DBC. For JDBC, change the build file as noted
+there; the [JDBC example](example/jdbc/src/main/kotlin/de/quati/pgen/example/jdbc/Main.kt) shows the matching code.
+
+### 1) Configure the build
+
+`build.gradle.kts`:
 
 ```kotlin
 plugins {
-    alias(libs.plugins.kotlinJvm)
+    kotlin("jvm") version "2.4.21"
     id("de.quati.pgen") version "0.53.0"
 }
-```
 
-### 2) Configure pgen
+repositories { mavenCentral() }
 
-Minimal but complete example with one database, Flyway, custom mappings, and R2DBC codegen:
+dependencies {
+    implementation("de.quati.pgen:r2dbc:0.53.0") // JDBC: de.quati.pgen:jdbc
 
-```kotlin
+    val exposedVersion = "1.6.1"
+    implementation("org.jetbrains.exposed:exposed-core:$exposedVersion")
+    implementation("org.jetbrains.exposed:exposed-json:$exposedVersion")
+    implementation("org.jetbrains.exposed:exposed-kotlin-datetime:$exposedVersion")
+    implementation("org.jetbrains.exposed:exposed-r2dbc:$exposedVersion") // JDBC: exposed-jdbc
+
+    implementation("de.quati:kotlin-util:2.6.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+}
+
+kotlin {
+    jvmToolchain(21)
+    compilerOptions {
+        optIn.add("kotlin.time.ExperimentalTime")
+        optIn.add("kotlin.uuid.ExperimentalUuidApi")
+    }
+}
+
 pgen {
-    val baseModule = "${rootProject.group}.example"
-    val sharedModule = "$baseModule.shared"
-    val outputModule = "$baseModule.generated"
-
     addDb("base") {
         connection {
-            url("jdbc:postgresql://localhost:53333/postgres")
+            url("jdbc:postgresql://localhost:5432/postgres")
             user("postgres")
             password("postgres")
         }
-        flyway { migrationDirectory("$projectDir/src/main/resources/migration/base") }
+        flyway { migrationDirectory("$projectDir/src/main/resources/db/migration") } // optional
         tableFilter { addSchemas("public") }
-        typeMappings {
-            add("public.user_id", clazz = "$sharedModule.UserId")
-            add("public.email", clazz = "$sharedModule.Email")
-        }
-        enumMappings { add(sqlType = "public.role", clazz = "$sharedModule.RoleDto") }
-        typeOverwrites {
-            add("public.foo.id", clazz = "$sharedModule.MyId", parseFunction = "foo")
-            add("public.hello.id", clazz = "$sharedModule.HelloId")
-        }
     }
-
-    packageName(outputModule)
-    outputPath("$projectDir/src/main/kotlin/${outputModule.replace('.', '/')}")
+    packageName("com.example.generated")
     specFilePath("$projectDir/src/main/resources/pgen-spec.json")
     setConnectionTypeR2dbc() // or setConnectionTypeJdbc()
 }
 ```
 
-### 3) Make Kotlin compilation depend on code generation
+### 2) Write the schema
+
+`src/main/resources/db/migration/V01__init.sql`:
+
+```sql
+create table public.users
+(
+    id         uuid primary key     default gen_random_uuid(),
+    username   text        not null unique,
+    created_at timestamptz not null default now()
+);
+```
+
+### 3) Generate the spec and the code
+
+```bash
+./gradlew pgenGenerateSpec      # migrate the DB with Flyway, then write pgen-spec.json
+./gradlew pgenGenerateCode      # generate Kotlin from the spec
+```
+
+The generated code goes to `build/generated/sources/pgen`, which the plugin adds to the source set. Compiling the
+project runs `pgenGenerateCode` on its own, so after a schema change only `pgenGenerateSpec` is needed.
+
+Commit the spec: the code is fully reproducible from it, so CI needs no database.
+
+### 4) Use the generated code
+
+`src/main/kotlin/Main.kt`:
 
 ```kotlin
-tasks.compileKotlin { dependsOn("pgenGenerateCode") }
-```
+import com.example.generated.db.base.public.Users
+import de.quati.kotlin.util.Option
+import de.quati.pgen.r2dbc.util.r2dbcDatabasePooled
+import de.quati.pgen.r2dbc.util.suspendTransaction
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.toList
+import org.jetbrains.exposed.v1.r2dbc.insert
+import org.jetbrains.exposed.v1.r2dbc.selectAll
 
-### 4) Local workflow
-
-```bash
-./gradlew pgenGenerateSpec      # connect to DB, produce pgen-spec.json
-./gradlew pgenGenerateCode      # generate Kotlin from spec
-```
-
-Commit only the spec, since the generated code is fully reproducible from it.
-
-### CI workflow (no DB required)
-
-```bash
-./gradlew pgenGenerateCode
+suspend fun main() {
+    val database = r2dbcDatabasePooled {
+        url("jdbc:postgresql://localhost:5432/postgres")
+        username("postgres")
+        password("postgres")
+    }
+    val newUser = Users.CreateEntity(
+        id = Option.Undefined, // leave it to the default of the database
+        username = "alice",
+        createdAt = Option.Undefined,
+    )
+    val users: List<Users.Entity> = database.suspendTransaction {
+        Users.insert { newUser applyTo it }
+        Users.selectAll().map(Users.Entity::create).toList()
+    }
+    println(users)
+}
 ```
 
 ---
@@ -123,11 +167,12 @@ Commit only the spec, since the generated code is fully reproducible from it.
 ```
 src/
   main/
-    kotlin/
-      de/quati/pgen/example/generated/   ← generated sources
+    kotlin/                              ← your code
     resources/
-      pgen-spec.json                     ← generated schema spec
-      migration/base/                    ← Flyway migrations
+      pgen-spec.json                     ← generated schema spec, committed
+      db/migration/                      ← Flyway migrations
+build/
+  generated/sources/pgen/                ← generated Kotlin, not committed
 ```
 
 ---
@@ -137,19 +182,25 @@ src/
 Key configuration blocks inside `pgen { … }`. In the [playground](https://playground.pgen.quati.de) you can try them
 on your schema and copy the resulting block.
 
-- `addDb("name") { … }`
-    - `connectionConfig { url(..); user(..); password(..) }`
+- `addDb("name") { … }`, once per database
+    - `connection { url("…"); user("…"); password("…") }`: only used by `pgenGenerateSpec`
     - `flyway { migrationDirectory("…") }` (optional)
-    - `tableFilter { addSchemas("public"), include/exclude tables }`
+    - `tableFilter { … }`: the tables to generate code for, plus the ones their foreign keys point to
+        - `addSchemas("public", …)` for all tables of a schema
+        - `addTable(schema = "public", table = "users")` for a single table
+    - `statements { addScript("queries.sql") }`: generates functions from [named SQL queries](tests/statements/foo.sql)
     - `typeMappings { add("schema.domain", clazz = "com.example.Email") }`
         - also maps postgres types pgen does not support natively (e.g. `pg_catalog.name`); their values are read
           and written via the text representation: `add("pg_catalog.name", clazz = "kotlin.String")`, or a value
           class wrapping a `String`
     - `enumMappings { add(sqlType = "schema.enum", clazz = "com.example.Role") }`
     - `typeOverwrites { add("schema.table.column", clazz = "…", parseFunction = "…") }`
-- Top-level outputs
-    - `packageName("…")`, `outputPath("…")`, `specFilePath("…")`
-    - `connectionType(Config.ConnectionType.R2DBC | JDBC)`
+    - `columnTypeMappings { add(sqlType = "…", columnTypeClass = "…", valueClass = "…") }`: uses your own Exposed
+      column type for a postgres type
+- `packageName("…")`: the package of the generated code
+- `specFilePath("…")`: the JSON spec
+- `setConnectionTypeJdbc()` (default) or `setConnectionTypeR2dbc()`
+- `useKotlinUuidType()` (default) or `useJavaUuidType()`
 
 See the example modules ([R2DBC](example/r2dbc/build.gradle.kts) and [JDBC](example/jdbc/build.gradle.kts)) for full, working configurations.
 
@@ -161,8 +212,10 @@ See the example modules ([R2DBC](example/r2dbc/build.gradle.kts) and [JDBC](exam
     - How to run: see [example/jdbc/README.md](example/jdbc/README.md)
 - R2DBC example: [example/r2dbc](example/r2dbc)
     - How to run: see [example/r2dbc/README.md](example/r2dbc/README.md)
+- Realtime example: [example/realtime](example/realtime), listens to changes in the database (WAL events)
+    - How to run: see [example/realtime/README.md](example/realtime/README.md)
 
-Both examples use the plugin to generate sources, then run a tiny program printing rows from the DB.
+All of them use the plugin to generate the sources, then run a tiny program against the DB.
 
 ---
 
@@ -173,43 +226,9 @@ The generator produces:
 - Exposed `Table` objects (`Users`, `Orders`, …)
 - `Entity` data classes
 - `CreateEntity` and `UpdateEntity` models for inserts/updates
-    - columns with a default or `GENERATED BY DEFAULT AS IDENTITY` are optional in `CreateEntity`
-    - `GENERATED ALWAYS` columns (identity or computed) are in neither of them, since PostgreSQL rejects a value
 - `Enum`, `Composite` and `Domain` types
 - Constraint objects to detect DB errors
 - Helper extensions such as `deleteSingle`, `updateSingle`, etc.
-
----
-
-## 🛠 Dependencies (reference)
-
-Below is a reference set you can adapt to your project:
-
-```kotlin
-dependencies {
-    implementation("de.quati.pgen:r2dbc:0.53.0")
-
-    // Exposed core modules
-    val exposedVersion = "1.0.0-rc-4"
-    implementation("org.jetbrains.exposed:exposed-core:$exposedVersion")
-    implementation("org.jetbrains.exposed:exposed-crypt:$exposedVersion")
-    implementation("org.jetbrains.exposed:exposed-dao:$exposedVersion")
-    implementation("org.jetbrains.exposed:exposed-json:$exposedVersion")
-    implementation("org.jetbrains.exposed:exposed-kotlin-datetime:$exposedVersion")
-
-    // Exposed JDBC + PostgreSQL
-    // implementation("org.jetbrains.exposed:exposed-jdbc:$exposedVersion")
-    // implementation("org.postgresql:postgresql:42.7.4")
-
-    // Exposed R2DBC + drivers
-    implementation("org.jetbrains.exposed:exposed-r2dbc:$exposedVersion")
-    implementation("org.postgresql:r2dbc-postgresql:1.0.7.RELEASE")
-    implementation("io.r2dbc:r2dbc-pool:1.0.2.RELEASE")
-
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
-    implementation("de.quati:kotlin-util:2.0.0")
-}
-```
 
 ---
 
