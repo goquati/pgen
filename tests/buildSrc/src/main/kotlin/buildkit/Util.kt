@@ -8,13 +8,16 @@ import org.gradle.kotlin.dsl.register
 fun Project.registerStartDbTask(
     profile: String,
 ) {
+    // Its own Compose project per profile, so that the test projects can run in parallel: they would otherwise share
+    // one, and one project's `down` could interfere with the databases of the others.
+    val compose = "docker compose --project-name pgen-tests-$profile --profile $profile"
     tasks.register<Exec>("startDb") {
         outputs.upToDateWhen { false }
-        runCmd("docker compose --profile $profile up -d --force-recreate --wait")
+        runCmd("$compose up -d --force-recreate --wait")
     }
     tasks.register<Exec>("stopDb") {
         outputs.upToDateWhen { false }
-        runCmd("docker compose --profile $profile down")
+        runCmd("$compose down")
     }
 }
 

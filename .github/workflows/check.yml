@@ -19,23 +19,23 @@ on:
       - 'README.md'
   workflow_call:
 
+# Maven Central and the Gradle Plugin Portal answer bursts of requests from GitHub runners with HTTP 429. Gradle
+# retries that, but by default only 3 times within about 3s; this waits up to about 2.5 min (5s, doubled per retry).
+env:
+  GRADLE_OPTS: -Dorg.gradle.internal.network.retry.max.attempts=6 -Dorg.gradle.internal.network.retry.initial.backOff=5000
+
 # A new push to a PR cancels the run of the previous one.
 concurrency:
   group: check-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Each test project runs in its own job, in parallel, next to the playground build. On one runner they would share one Docker Compose project
-# (startDb/stopDb per profile), so they are kept on separate runners instead.
 jobs:
+  # All test projects run in one Gradle build: the dependencies are downloaded and the plugin and libraries compiled
+  # only once. Each project starts its own databases (separate Docker Compose projects and ports).
   tests:
-    name: tests (${{ matrix.project }})
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        project: [ r2dbc-basic, jdbc-basic, r2dbc-wal, jdbc-wal ]
     steps:
       - uses: actions/checkout@v7
 
@@ -48,17 +48,20 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Check ${{ matrix.project }}
+      - name: Check all test projects
         # --build-cache: later runs take the compiled plugin, libraries and shared code from the cache (restored by
         # setup-gradle) instead of compiling them again. Test results are never cached (see tests/build.gradle.kts).
-        run: cd ./tests && ./gradlew --build-cache :${{ matrix.project }}:check
+        # --continue: a failure in one project does not hide the results of the others.
+        run: >-
+          cd ./tests && ./gradlew --build-cache --parallel --continue
+          :r2dbc-basic:check :jdbc-basic:check :r2dbc-wal:check :jdbc-wal:check
 
-      - name: Upload test report
+      - name: Upload test reports
         if: ${{ failure() }}
         uses: actions/upload-artifact@v7
         with:
-          name: test-report-${{ matrix.project }}
-          path: tests/${{ matrix.project }}/build/reports/tests/test
+          name: test-reports
+          path: tests/*/build/reports/tests/test
 
   # The playground compiles the plugin's generator to JavaScript with TeaVM: a change to the plugin can break it.
   playground:

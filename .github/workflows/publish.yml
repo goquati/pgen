@@ -10,6 +10,9 @@ concurrency:
 
 env:
   VERSION: ${{ github.event.release.tag_name }}
+  # Maven Central and the Gradle Plugin Portal answer bursts of requests from GitHub runners with HTTP 429. Gradle
+  # retries that, but by default only 3 times within about 3s; this waits up to about 2.5 min (5s, doubled per retry).
+  GRADLE_OPTS: -Dorg.gradle.internal.network.retry.max.attempts=6 -Dorg.gradle.internal.network.retry.initial.backOff=5000
 
 # Each publish target runs in its own job, so a failed run can be resumed via "Re-run failed jobs"
 # without publishing the same version twice.
