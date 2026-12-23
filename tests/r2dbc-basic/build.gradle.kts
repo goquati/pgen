@@ -44,7 +44,7 @@ pgen {
             addSchemas("public")
         }
         statements {
-            addScript("$projectDir/../statements/foo.sql")
+            addScript("$projectDir/../statements") // a directory; jdbc-basic uses the file
         }
         typeMappings {
             add("public.user_id", clazz = "$sharedModule.UserId")

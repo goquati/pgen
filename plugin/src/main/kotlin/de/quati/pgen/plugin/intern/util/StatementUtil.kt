@@ -3,6 +3,7 @@ package de.quati.pgen.plugin.intern.util
 import de.quati.pgen.plugin.intern.model.spec.Statement
 import java.nio.file.Path
 import kotlin.io.path.ExperimentalPathApi
+import kotlin.io.path.extension
 import kotlin.io.path.isDirectory
 import kotlin.io.path.readText
 import kotlin.io.path.walk
@@ -17,7 +18,9 @@ private val nonNullColumnRegex = Regex("(?:AS|as)\\s*/\\*\\s*nonnull\\*/\\s*(?<n
 @OptIn(ExperimentalPathApi::class)
 internal fun parseStatements(scripts: Set<Path>): List<Statement.Raw> = scripts.flatMap { p ->
     when (p.isDirectory()) {
-        true -> p.walk().filter { it.endsWith(".sql") }.toList()
+        true -> p.walk().filter { it.extension == "sql" }.toList()
+            .ifEmpty { error("no .sql files found in statement script directory '$p'") }
+
         false -> listOf(p)
     }
 }.flatMap { parseStatements(it.readText()) }

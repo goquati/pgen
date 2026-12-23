@@ -188,7 +188,8 @@ on your schema and copy the resulting block.
     - `tableFilter { … }`: the tables to generate code for, plus the ones their foreign keys point to
         - `addSchemas("public", …)` for all tables of a schema
         - `addTable(schema = "public", table = "users")` for a single table
-    - `statements { addScript("queries.sql") }`: generates functions from [named SQL queries](tests/statements/foo.sql)
+    - `statements { addScript("queries.sql") }`: generates functions from [named SQL queries](tests/statements/foo.sql);
+      also takes a directory with `.sql` files
     - `typeMappings { add("schema.domain", clazz = "com.example.Email") }`
         - also maps postgres types pgen does not support natively (e.g. `pg_catalog.name`); their values are read
           and written via the text representation: `add("pg_catalog.name", clazz = "kotlin.String")`, or a value
