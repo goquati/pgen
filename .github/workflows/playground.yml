@@ -17,6 +17,11 @@ on:
         type: string
         required: false
 
+# Maven Central and the Gradle Plugin Portal answer bursts of requests from GitHub runners with HTTP 429. Gradle
+# retries that, but by default only 3 times within about 3s; this waits up to about 2.5 min (5s, doubled per retry).
+env:
+  GRADLE_OPTS: -Dorg.gradle.internal.network.retry.max.attempts=6 -Dorg.gradle.internal.network.retry.initial.backOff=5000
+
 # One deployment at a time; a newer one waits instead of cancelling a running one.
 concurrency:
   group: pages
