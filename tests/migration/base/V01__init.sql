@@ -1,8 +1,13 @@
 create extension if not exists citext;
 create schema if not exists public;
 
-create type public.order_status as enum ('pending', 'paid', 'cancelled', 'refunded');
-create type public.product_type as enum ('a', 'b', 'c');
+-- Values added in the middle get a fractional sort order: 'cancelled' 1.5, 'paid' 1.25.
+create type public.order_status as enum ('pending', 'refunded');
+alter type public.order_status add value 'cancelled' before 'refunded';
+alter type public.order_status add value 'paid' before 'cancelled';
+-- A value added before the first one gets the sort order 0.
+create type public.product_type as enum ('b', 'c');
+alter type public.product_type add value 'a' before 'b';
 
 -- ==========================================================
 -- Composite type
