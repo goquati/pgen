@@ -49,7 +49,7 @@ subprojects {
 
     dependencies {
         testImplementation(kotlin("test"))
-        testImplementation("io.kotest:kotest-assertions-core:6.2.7")
+        testImplementation("io.kotest:kotest-assertions-core:6.3.0")
         testRuntimeOnly("org.slf4j:slf4j-simple:2.0.20")
     }
 
